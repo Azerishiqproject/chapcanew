@@ -179,12 +179,16 @@ function puzzleFixture(onVerify: (correct: boolean) => void, width = 350) {
 test('Puzzle checks only on release, counts a wrong drop once and retries with a working slider', context => {
   context.mock.timers.enable({ apis: ['setTimeout'] }); context.mock.method(Math, 'random', () => 0);
   const answers: boolean[] = [], { view, slider } = puzzleFixture(value => answers.push(value));
+  const images = () => [...view.getByRole('img').querySelectorAll('image')].map(image => image.getAttribute('href'));
+  const original = images(); assert.equal(original.length, 2); assert.equal(original[0], original[1]);
   ui.fireEvent.pointerDown(slider, { pointerId: 1, clientX: 10, button: 0 });
   ui.fireEvent.pointerMove(slider, { pointerId: 1, clientX: 112 }); assert.deepEqual(answers, []);
+  assert.deepEqual(images(), original, 'dragging must not change either source image');
   ui.fireEvent.pointerUp(slider, { pointerId: 1, clientX: 200 });
   ui.fireEvent.pointerUp(slider, { pointerId: 1, clientX: 200 }); assert.deepEqual(answers, [false]);
   assert.ok(view.getByRole('alert'));
   ui.act(() => context.mock.timers.tick(1500)); assert.equal(slider.getAttribute('aria-valuenow'), '0');
+  assert.notEqual(images()[0], original[0]); assert.equal(images()[0], images()[1]);
   ui.fireEvent.pointerDown(slider, { pointerId: 2, clientX: 10, button: 0 });
   ui.fireEvent.pointerUp(slider, { pointerId: 2, clientX: 112 }); assert.deepEqual(answers, [false, true]);
   ui.fireEvent.lostPointerCapture(slider, { pointerId: 2 }); assert.equal(slider.getAttribute('aria-disabled'), 'true');

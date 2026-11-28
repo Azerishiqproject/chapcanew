@@ -1,5 +1,7 @@
 import { createDateChallenge, dateEntryParts, dateInputLength, enteredDate, DATE_PARTS } from '../src/lib/date-challenge';
-import { createPuzzleChallenge, PUZZLE, puzzleMatches, puzzlePosition } from '../src/lib/puzzle-challenge';
+import { createPuzzleChallenge, PUZZLE, PUZZLE_IMAGES, puzzleMatches, puzzlePosition } from '../src/lib/puzzle-challenge';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAPTCHA_TYPES, canonicalDate, captchaSettingsErrors, defaultCaptchaSettings, matchesAnswer, normalizeCaptchaSettings, resolveCaptchaSettings } from '../src/lib/captcha-config';
@@ -102,6 +104,19 @@ test('Puzzle geometry clamps movement and uses the same tolerance at different s
   }
   assert.equal(puzzlePosition(0, -100, 300), 0); assert.equal(puzzlePosition(0, 500, 300), PUZZLE.travel);
   assert.equal(puzzlePosition(5, 100, 0), 5); assert.equal(puzzleMatches({ x: 120, y: 60 }, NaN), false);
+});
+
+test('All twenty distinct local puzzle images are selectable and retries skip the previous image', () => {
+  assert.equal(PUZZLE_IMAGES.length, 20); assert.equal(new Set(PUZZLE_IMAGES).size, 20);
+  const chosen = new Set<string>(), hashes = new Set<string>();
+  for (let i = 0; i < 20; i++) {
+    const challenge = createPuzzleChallenge(() => (i + .5) / 20); chosen.add(challenge.image);
+    const svg = readFileSync(new URL('../public' + challenge.image, import.meta.url), 'utf8');
+    assert.match(svg, /viewBox="0 0 360 180"/); assert.doesNotMatch(svg, /<script|https?:\/\/(?!www\.w3\.org)/);
+    hashes.add(createHash('sha256').update(svg).digest('hex'));
+    for (let j = 0; j < 19; j++) assert.notEqual(createPuzzleChallenge(() => (j + .5) / 19, challenge.image).image, challenge.image);
+  }
+  assert.equal(chosen.size, 20); assert.equal(hashes.size, 20);
 });
 
 test('Player completion time and coach active time both pause when the sales tab is hidden', () => {

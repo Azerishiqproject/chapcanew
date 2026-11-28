@@ -14,7 +14,7 @@ export default function PuzzleCaptcha({ onVerify, onReady }: { onVerify?: (corre
   const track = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null);
   const currentPosition = useRef(0), keyboardMoved = useRef(false);
   function updatePosition(next: number) { currentPosition.current = next; setPosition(next); }
-  const { blocked, error, submit } = useCaptchaFeedback(onVerify, () => { setChallenge(createPuzzleChallenge()); updatePosition(0); keyboardMoved.current = false; }, () => onReady?.({ variant: challenge.x - PUZZLE.startX < 100 ? 'short' : challenge.x - PUZZLE.startX < 180 ? 'medium' : 'long' }));
+  const { blocked, error, submit } = useCaptchaFeedback(onVerify, () => { setChallenge(createPuzzleChallenge(Math.random, challenge.image)); updatePosition(0); keyboardMoved.current = false; }, () => onReady?.({ variant: challenge.x - PUZZLE.startX < 100 ? 'short' : challenge.x - PUZZLE.startX < 180 ? 'medium' : 'long' }));
   const ratio = position / PUZZLE.travel;
   function verify(next: number) { const correct = puzzleMatches(challenge, next); setSuccess(correct); submit(correct, 'Parça boşluğa uyğun gəlmədi. Yenidən sınayın.'); }
   function start(event: PointerEvent<HTMLDivElement>) {
@@ -57,10 +57,10 @@ export default function PuzzleCaptcha({ onVerify, onReady }: { onVerify?: (corre
   }
   return <div className="w-full rounded-[24px] border border-gray-100 bg-white px-4 pb-4 pt-5 shadow-xl text-gray-800">
     <h3 className="mb-4 px-1 text-[14px] font-bold leading-snug">Oxu sürüşdürərək şəkil parçasını boş yerə yerləşdirin:</h3>
-    <svg viewBox={`0 0 ${PUZZLE.width} ${PUZZLE.height}`} role="img" aria-label="Parçası çatışmayan mənzərə" className="block w-full rounded-xl border border-gray-200 select-none" style={{ touchAction: 'pan-y' }}>
-      <image href="/captcha/landscape.svg" width={PUZZLE.width} height={PUZZLE.height} />
+    <svg viewBox={`0 0 ${PUZZLE.width} ${PUZZLE.height}`} role="img" aria-label="Parçası çatışmayan şəkil" className="block w-full rounded-xl border border-gray-200 select-none" style={{ touchAction: 'pan-y' }}>
+      <image href={challenge.image} width={PUZZLE.width} height={PUZZLE.height} />
       <rect x={challenge.x} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} rx={2} fill="#102c34" fillOpacity={.65} stroke="white" strokeOpacity={.85} strokeWidth={1.5} strokeDasharray="4 3" />
-      <svg x={PUZZLE.startX + position} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} viewBox={`${challenge.x} ${challenge.y} ${PUZZLE.size} ${PUZZLE.size}`} overflow="hidden"><image href="/captcha/landscape.svg" width={PUZZLE.width} height={PUZZLE.height} /></svg>
+      <svg x={PUZZLE.startX + position} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} viewBox={`${challenge.x} ${challenge.y} ${PUZZLE.size} ${PUZZLE.size}`} overflow="hidden"><image href={challenge.image} width={PUZZLE.width} height={PUZZLE.height} /></svg>
       <rect x={PUZZLE.startX + position} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} rx={2} fill="none" stroke={success ? '#00965e' : 'white'} strokeWidth={2} />
     </svg>
     <div ref={track} className={`relative mt-4 h-[50px] rounded-lg border ${success ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-100 border-gray-200'}`}>
