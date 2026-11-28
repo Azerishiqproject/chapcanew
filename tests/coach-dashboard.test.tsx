@@ -19,8 +19,26 @@ test('Coach can switch AIM average/peak and 2/3/4 demo categories without repeat
   ui.fireEvent.change(view.getByLabelText('AIM sıralama meyarı'), { target: { value: 'best' } });
   assert.ok(view.getByText('Veli bu meyarda 1-ci yerdədir. 2 oyunçu minimum tur həddini keçir.'));
   ui.fireEvent.click(view.getByRole('button', { name: /Satış demosu/ }));
-  for (const count of [2, 3, 4]) { ui.fireEvent.click(view.getByRole('button', { name: `${count} CAPTCHA` })); assert.ok(view.getAllByText(new RegExp(`${count} CAPTCHA ·`)).length >= 1); }
+  for (const count of [2, 3, 4]) { ui.fireEvent.click(view.getByRole('button', { name: new RegExp(`^${count} CAPTCHA`) })); assert.ok(view.getAllByText(new RegExp(`${count} CAPTCHA ·`)).length >= 1); }
+  assert.equal((view.getByLabelText('Minimum tur') as HTMLSelectElement).disabled, true);
+  ui.fireEvent.change(view.getByLabelText('Sıralama şəraiti'), { target: { value: 'auto' } });
   ui.fireEvent.change(view.getByLabelText('Minimum tur'), { target: { value: '5' } });
   assert.equal(view.getAllByText(/Veri az/).length, 2); assert.equal(reads, 2);
   assert.equal(view.getByRole('button', { name: 'Ətraflı analiz və hər turun qeydləri' }).getAttribute('aria-expanded'), 'false');
+});
+
+test('Sales initially opens the count with actual activity and shows all four-CAPTCHA players across random scenarios', async context => {
+  const sales = ['Ali', 'Veli'].flatMap(name => Array.from({ length: 4 }, (_, i) => normalizeCaptchaRun(`${name}-${i}`, 'sales', { email: `${name}@example.com`, project: `Layihə ${i}`, startTime: Date.now(), status: 'completed', metricsVersion: 2, totalDuration: 20000, captchaConfig: { plan: Array.from({ length: 4 }, () => ({ type: 'number' })) }, captchaQuestions: Array.from({ length: 4 }, (_, index) => ({ index, type: 'number', activeMs: 1000, attempts: 1, incorrect: 0, completed: true, conditions: ['standard:6'] })) }, name)));
+  sales[0].questions[0].conditions = ['full:8', 'year:4'];
+  context.mock.method(globalThis, 'fetch', async (url: string) => Response.json({ runs: url.includes('coach/aim') ? [] : sales, generatedAt: Date.now() }));
+  const view = ui.render(<CoachDashboard initial="sales" />);
+  await ui.waitFor(() => assert.ok(view.queryByText('4 CAPTCHA · bütün turların icmalı')));
+  assert.equal(view.getByRole('button', { name: /^4 CAPTCHA/ }).getAttribute('aria-pressed'), 'true');
+  assert.equal((view.getByLabelText('Sıralama şəraiti') as HTMLSelectElement).value, 'all');
+  assert.ok(view.getByRole('link', { name: 'Ali' })); assert.ok(view.getByRole('link', { name: 'Veli' }));
+  assert.ok(view.getByText(/8 tamamlanan turdan 8 turun aktiv həll ölçümü var/));
+  assert.equal(view.getAllByText('İcmal').length, 2);
+  ui.fireEvent.click(view.getByRole('button', { name: 'Ətraflı analiz və hər turun qeydləri' }));
+  assert.equal((view.getByLabelText('Tur CAPTCHA sayı') as HTMLSelectElement).value, '4');
+  assert.equal((view.getByLabelText('Analitika tur vəziyyəti') as HTMLSelectElement).value, 'all');
 });

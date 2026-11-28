@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimRankings, salesRankings, type AimRankingRun } from '../src/lib/coach-rankings';
+import { aimRankings, salesRankings, salesCountSummary, type AimRankingRun } from '../src/lib/coach-rankings';
 import { normalizeCaptchaRun } from '../src/lib/captcha-analytics';
 const filters = { from: '', to: '', minRuns: 3, search: '' };
 function aim(email: string, hits: number[], group = 'same'): AimRankingRun[] { return hits.map((n, i) => ({ id: `${email}-${i}`, email, name: email, hits: n, misses: 2, status: 'completed', eligible: true, startMs: Date.UTC(2026, 10, 28, 8), durationMs: 10000, group, groupLabel: group })); }
@@ -32,4 +32,22 @@ test('Sales ranks 2/3/4 tasks separately with same type, conditions and project,
   assert.equal(salesRankings(unknown, filters, 2).rows.length, 0);
   const otherProject = sale('elsewhere', 2, 10).map(r => ({ ...r, project: 'Başqa layihə' }));
   assert.equal(salesRankings([...all, ...otherProject], filters, 2).rows.some(r => r.email === 'elsewhere'), false);
+});
+test('Overview preserves random four-CAPTCHA runs, retry conditions and partial-only players without inventing a ranking', () => {
+  const rows = [...sale('a', 4, 20000, 6), ...sale('b', 4, 40000, 5)];
+  rows.forEach((r, i) => { r.scenario += `-random-${i}`; });
+  rows[0].questions[0].conditions = ['full:8', 'year:4'];
+  rows[0].questions[0].incorrect = 1; rows[0].questions[0].attempts = 2;
+  const partial = { ...rows[0], id: 'partial', email: 'partial-only', name: 'partial-only', status: 'aborted' as const, questions: [], durationMs: 500 };
+  const old = { ...rows[0], id: 'old', email: 'legacy-only', name: 'legacy-only', protocol: 'legacy' as const, questions: [] };
+  const data = [...rows, partial, old];
+  const overview = salesRankings(data, filters, 4, 'all');
+  assert.equal(overview.rows.length, 4); assert.equal(overview.totals.runs, 13); assert.equal(overview.totals.completed, 12); assert.equal(overview.totals.measured, 11); assert.equal(overview.totals.aborted, 1);
+  assert.equal(overview.rows.find(r => r.email === 'a')?.runs, 6); assert.equal(overview.rows.find(r => r.email === 'a')?.incorrect, 1);
+  assert.equal(overview.rows.find(r => r.email === 'partial-only')?.meanMs, null); assert.equal(overview.rows.find(r => r.email === 'legacy-only')?.unmeasured, 1);
+  assert.ok(overview.rows.every(r => r.rank === null));
+  const strict = salesRankings(data, filters, 4, 'auto');
+  assert.equal(strict.selectedRuns, 1); assert.equal(strict.rows.length, 1); assert.equal(strict.rows[0].rank, null);
+  assert.equal(strict.totals.runs, 13, 'the total activity count is not narrowed to one exact scenario');
+  assert.deepEqual(salesCountSummary([...data, ...sale('a', 2, 1000, 1)], filters).map(c => [c.count, c.runs]), [[2, 1], [4, 13]]);
 });

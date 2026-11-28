@@ -27,8 +27,8 @@ function RunRow({ run }: { run: CaptchaRun }) {
     </>}</div>}
   </article>;
 }
-export default function CaptchaAnalyticsPanel({ email, source, onDataset, refreshKey = 0, initialDataset }: { email?: string; source?: AnalyticsSource; refreshKey?: number; initialDataset?: CaptchaDataset; onDataset?: (data: CaptchaDataset) => void }) {
-  const initial = () => ({ ...defaultCaptchaFilters, email: email ?? '', source: source ?? 'all' as const });
+export default function CaptchaAnalyticsPanel({ email, source, onDataset, refreshKey = 0, initialDataset, initialCount = 'all', initialStatus = 'completed' }: { email?: string; source?: AnalyticsSource; refreshKey?: number; initialDataset?: CaptchaDataset; initialCount?: string; initialStatus?: CaptchaFilters['status']; onDataset?: (data: CaptchaDataset) => void }) {
+  const initial = () => ({ ...defaultCaptchaFilters, email: email ?? '', source: source ?? 'all' as const, count: initialCount, status: initialStatus });
   const [filters, setFilters] = useState<CaptchaFilters>(initial), [dataset, setDataset] = useState<CaptchaDataset | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
   const [view, setView] = useState<'overview' | 'users' | 'runs'>('overview'), [limit, setLimit] = useState(20), [search, setSearch] = useState('');
