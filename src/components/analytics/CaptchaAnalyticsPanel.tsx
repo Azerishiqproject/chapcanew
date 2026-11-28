@@ -1,4 +1,5 @@
 'use client';
+import PlayerComparison from './PlayerComparison';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BarChart3, Download, Filter, RefreshCw, RotateCcw, Users } from 'lucide-react';
@@ -26,7 +27,7 @@ function RunRow({ run }: { run: CaptchaRun }) {
     </>}</div>}
   </article>;
 }
-export default function CaptchaAnalyticsPanel({ email, source, onDataset, refreshKey = 0 }: { email?: string; source?: AnalyticsSource; refreshKey?: number; onDataset?: (data: CaptchaDataset) => void }) {
+export default function CaptchaAnalyticsPanel({ email, source, onDataset, refreshKey = 0, initialDataset }: { email?: string; source?: AnalyticsSource; refreshKey?: number; initialDataset?: CaptchaDataset; onDataset?: (data: CaptchaDataset) => void }) {
   const initial = () => ({ ...defaultCaptchaFilters, email: email ?? '', source: source ?? 'all' as const });
   const [filters, setFilters] = useState<CaptchaFilters>(initial), [dataset, setDataset] = useState<CaptchaDataset | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [refresh, setRefresh] = useState(0);
@@ -34,10 +35,11 @@ export default function CaptchaAnalyticsPanel({ email, source, onDataset, refres
   const [sort, setSort] = useState<'name' | 'meanMs' | 'firstTryRate' | 'solved'>('name');
   const callback = useRef(onDataset); callback.current = onDataset;
   useEffect(() => {
+    if (initialDataset && !refresh) { setDataset(initialDataset); setLoading(false); return; }
     const controller = new AbortController(); setLoading(true); setError(''); setDataset(null);
     api<CaptchaDataset>(`captcha/analytics${email ? '?' + new URLSearchParams({ email }) : ''}`, 'GET', undefined, { signal: controller.signal }).then(data => { if (!controller.signal.aborted) { setDataset(data); callback.current?.(data); } }).catch(error => { if (!controller.signal.aborted) setError(errorMessage(error)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [email, refresh, refreshKey]);
+  }, [email, refresh, refreshKey, initialDataset]);
   function edit(patch: Partial<CaptchaFilters>) { if (patch.protocol === 'legacy') setView('runs'); setFilters(previous => ({ ...previous, ...patch, ...(Object.keys(patch).some(key => ['source', 'email', 'count', 'type', 'condition', 'protocol'].includes(key)) ? { scenario: 'all' } : {}) })); setLimit(20); }
   const runs = dataset?.runs ?? [];
   const report = useMemo(() => captchaReport(dataset?.runs ?? [], filters), [dataset, filters]);
@@ -83,6 +85,7 @@ export default function CaptchaAnalyticsPanel({ email, source, onDataset, refres
     {!!report.legacyCount && <p className="rounded-xl border border-amber-300/15 bg-amber-300/5 p-3 text-sm leading-relaxed text-amber-100">{report.legacyCount} əvvəlki tur saxlanılıb. Həll şərtləri və aktiv vaxtı eyni üsulla ölçülmədiyi üçün yeni ortalamalara qarışdırılmır; “Ölçüm üsulu”ndan əvvəlki qeydlərə baxa bilərsiniz.</p>}
     <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">{([{ id: 'overview', label: 'İcmal', count: summary.runs }, { id: 'users', label: 'İstifadəçi müqayisəsi', count: report.users.length }, { id: 'runs', label: 'Tur və CAPTCHA detalları', count: report.runs.length }] as const).map(tab => <button disabled={filters.protocol === 'legacy' && tab.id !== 'runs'} aria-pressed={view === tab.id} onClick={() => setView(tab.id)} key={tab.id} className={`rounded-xl px-4 py-2.5 text-sm font-medium ${view === tab.id ? 'bg-emerald-400 text-[#08211c]' : 'bg-white/5 text-slate-300 hover:bg-white/10'}`}>{tab.label} <span className="ml-2 opacity-70">{tab.count}</span></button>)}</div>
 
+    {!email && view === 'users' && <details className="rounded-2xl border border-white/10 p-4 text-sm text-slate-300"><summary className="cursor-pointer">İki oyunçu üçün ehtiyatlı üstünlük tövsiyəsi</summary><div className="mt-4"><PlayerComparison runs={runs} filters={filters} /></div></details>}
     {view === 'overview' && filters.protocol === 'current' && <>
       {report.counts.length > 0 && <div className="space-y-3"><h4 className="text-base font-semibold">Tapşırıq sayına görə ayrı qruplar</h4><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{report.counts.map(group => <button key={group.count ?? 'unknown'} onClick={() => group.count != null && edit({ count: String(group.count) })} className={`${surface} p-4 text-left transition hover:border-emerald-300/50 hover:bg-emerald-300/5`}><div className="flex items-center justify-between"><span className="text-lg font-semibold">{group.count ?? '?'} CAPTCHA</span><span className="text-xs text-slate-400">{group.runs} tur</span></div><div className="mt-3 text-xl font-semibold tabular-nums text-emerald-300">{ms(group.meanMs)} <span className="text-xs font-normal text-slate-400">/ həll</span></div><div className="mt-2 text-sm text-slate-300">{group.solved} həll · {percent(group.firstTryRate)} ilk cəhd</div><div className="mt-2 text-xs text-slate-400">Ümumi tur ort.: {ms(group.meanRunMs)}</div>{source !== 'training' && <div className="mt-1 text-xs text-slate-400">CAPTCHA xaricində: {ms(group.meanInteractionMs)}</div>}</button>)}</div></div>}
       <div className={`${surface} overflow-x-auto p-4`}><h4 className="mb-4 text-base font-semibold">Növ üzrə sürət və dəqiqlik</h4><table className="w-full min-w-[750px] text-left text-sm"><thead className="text-slate-400"><tr><th className="pb-3">Növ · filtr üçün seçin</th><th>Həll / cəhd</th><th>Ortalama</th><th>Median</th><th>P90</th><th>İlk cəhd</th><th>Səhv</th></tr></thead><tbody>{report.types.map(type => <tr key={type.type} className="border-t border-white/10"><td className="py-4"><button onClick={() => edit({ type: type.type, condition: 'all' })} className="text-emerald-300 hover:underline">{CAPTCHA_LABELS[type.type]}</button></td><td>{type.solved} / {type.attempts}</td><td className="tabular-nums">{ms(type.meanMs)}</td><td>{ms(type.medianMs)}</td><td>{ms(type.p90Ms)}</td><td>{percent(type.firstTryRate)}</td><td className="text-amber-200">{type.incorrect}</td></tr>)}</tbody></table>{!report.types.length && <p className="py-6 text-sm text-slate-400">Bu şərtlərdə ölçülmüş həll yoxdur.</p>}</div>

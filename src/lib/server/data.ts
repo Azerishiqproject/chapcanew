@@ -51,15 +51,15 @@ export function sessionFields(kind: SessionKind, input: Record<string, unknown>)
     if (!Array.isArray(input.chapcas) || input.chapcas.length > 300) throw new ApiError(400, 'Geçersiz CAPTCHA listesi.');
     result.chapcas = input.chapcas.map((value) => {
       const attempt = record(value);
-      if (!['tarih', 'dogum', 'text', 'rakam', 'puzzle'].includes(String(attempt.type)) || typeof attempt.isCorrect !== 'boolean') {
+      if (!['tarih', 'dogum', 'text', 'rakam', 'puzzle', 'fin', 'religion', 'favoriteCar'].includes(String(attempt.type)) || typeof attempt.isCorrect !== 'boolean') {
         throw new ApiError(400, 'Geçersiz CAPTCHA sonucu.');
       }
       return { ...times(attempt), type: attempt.type, isCorrect: attempt.isCorrect, duration: number(attempt.duration), durationSeconds: number(attempt.durationSeconds) };
     });
     if (input.metricsVersion === 2) {
       if ((input.chapcas as unknown[]).length > 200) throw new ApiError(400, 'Antrenman cəhd həddi aşıldı.');
-      const allowed = ['date', 'birthdate', 'text', 'number', 'puzzle'];
-      if (!Array.isArray(input.plan) || !input.plan.length || input.plan.length > 50 || input.plan.some(type => !allowed.includes(String(type))) || !['completed', 'aborted'].includes(String(input.status)) || !['sequential', 'random'].includes(String(input.order))) throw new ApiError(400, 'Geçersiz antrenman planı.');
+      const allowed = CAPTCHA_TYPES;
+      if (!Array.isArray(input.plan) || !input.plan.length || input.plan.length > 80 || input.plan.some(type => !allowed.includes(type as typeof CAPTCHA_TYPES[number])) || !['completed', 'aborted'].includes(String(input.status)) || !['sequential', 'random'].includes(String(input.order))) throw new ApiError(400, 'Geçersiz antrenman planı.');
       const questions: CaptchaQuestion[] = []; let progress = 0, previousEnd = result.startTime.toMillis();
       result.chapcas = result.chapcas.map((attempt: DocumentData, index: number) => {
         const raw = record((input.chapcas as unknown[])[index]), type = legacyType(String(attempt.type));

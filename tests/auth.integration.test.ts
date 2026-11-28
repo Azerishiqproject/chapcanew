@@ -396,6 +396,27 @@ test('Coach analytics reads every run, isolates admins, derives training samples
   assert.equal(sales.data.runs[0].protocol, 'current'); assert.equal(sales.data.runs[0].questions[0].activeMs, 900); assert.deepEqual(sales.data.runs[0].questions[0].conditions, ['standard:6']);
   assert.equal((await call('captcha/analytics?email=missing@example.com', 'GET', undefined, adminCookie)).data.runs.length, 0);
 });
+test('Coach AIM dataset is admin-only, contains every summary and strips runtime/private fields', async () => {
+  const user = await call('auth/login', 'POST', { email: 'analytics@example.com', password });
+  const cookie = cookieFrom(user.response, USER_COOKIE);
+  assert.equal((await call('coach/aim', 'GET', undefined, cookie)).response.status, 403);
+  const result = await call('coach/aim', 'GET', undefined, adminCookie);
+  assert.equal(result.response.status, 200); assert.ok(result.data.runs.length > 0);
+  const text = JSON.stringify(result.data); for (const field of ['runtimeState', 'passwordHash', 'sessionVersion', 'nextBatchIndex']) assert.equal(text.includes(field), false);
+  assert.ok(result.data.runs.some((r: { eligible: boolean }) => r.eligible));
+});
+test('Training accepts all eight types up to 80 questions, validates bounds and never stores personal answers', async () => {
+  const user = await call('auth/login', 'POST', { email: 'analytics@example.com', password }); const cookie = cookieFrom(user.response, USER_COOKIE);
+  const plan = ['date', 'number', 'text', 'birthdate', 'fin', 'religion', 'favoriteCar', 'puzzle'].flatMap(t => Array(10).fill(t));
+  const aliases: Record<string, string> = { date: 'tarih', number: 'rakam', birthdate: 'dogum' };
+  const start = Date.now() - 100000;
+  const body = { metricsVersion: 2, clientRunId: 'training-eight-types-0001', status: 'completed', order: 'sequential', plan, startTime: { $timestamp: start }, endTime: { $timestamp: start + 80000 }, totalDuration: 80000, totalDurationSeconds: 80,
+    chapcas: plan.map((type, index) => ({ type: aliases[type] ?? type, questionIndex: index, attemptIndex: 0, startTime: { $timestamp: start + index * 1000 }, endTime: { $timestamp: start + (index + 1) * 1000 }, duration: 1000, durationSeconds: 1, isCorrect: true, answer: 'PRIVATE-ANSWER', condition: type === 'puzzle' ? { variant: 'medium' } : { variant: type === 'date' || type === 'birthdate' ? 'full' : 'standard', inputLength: type === 'date' || type === 'birthdate' ? 8 : type === 'fin' ? 7 : type === 'number' ? 6 : 5 } })) };
+  const result = await call('sessions/chapca', 'POST', body, cookie); assert.equal(result.response.status, 201);
+  const stored = (await adminServices().db.collection('chapcaSessions').doc(result.data.id).get()).data()!;
+  assert.equal(stored.captchaQuestions.length, 80); assert.equal(JSON.stringify(stored).includes('PRIVATE-ANSWER'), false);
+  assert.equal((await call('sessions/chapca', 'POST', { ...body, clientRunId: 'too-many-questions', plan: [...plan, 'number'] }, cookie)).response.status, 400);
+});
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();
   const other = await auth.createUser({ email: 'other@example.com', password });

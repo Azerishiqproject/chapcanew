@@ -129,14 +129,15 @@ export default function Home() {
           {/* Selection Boxes */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              { id: 'chapca', title: 'Security', desc: 'Captcha mexanizmlərini tənzimləyin və yoxlayın.', icon: ShieldCheck, color: '#00965e' },
+              { id: 'chapca', title: 'CAPTCHA təlimi', desc: 'Məşq turunu qurun, həll sürətinizi və düzgünlüyü inkişaf etdirin.', icon: ShieldCheck, color: '#00965e' },
               { id: 'aim', title: 'Direct Aim', desc: 'Hədəf seçimi və sistem performansını izləyin.', icon: Target, color: '#4fbfa3' },
               { id: 'demo', title: 'Sales Demo', desc: 'Mənzil seçimi və satış simulyasiyasını başladın.', icon: LayoutDashboard, color: '#ffffff' }
             ].map((item, idx) => (
-              <div
+              <button
+                type="button"
                 key={item.id}
                 onClick={() => handleBoxClick(item.id)}
-                className="group relative bg-white/5 backdrop-blur-2xl rounded-[32px] p-8 border border-white/10 hover:border-white/20 transition-all cursor-pointer overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 duration-700 delay-[idx*150] fill-mode-both"
+                className="group relative text-left bg-white/5 backdrop-blur-2xl rounded-[32px] p-8 border border-white/10 hover:border-white/20 transition-all cursor-pointer overflow-hidden shadow-2xl animate-in slide-in-from-bottom-8 duration-700 delay-[idx*150] fill-mode-both"
               >
                 {/* Hover Glow */}
                 <div
@@ -162,7 +163,7 @@ export default function Home() {
 
                   <div className="w-12 h-1 rounded-full bg-white/10 group-hover:w-full group-hover:bg-[#00965e] transition-all duration-700"></div>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </main>

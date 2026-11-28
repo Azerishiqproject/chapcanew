@@ -3,7 +3,7 @@ import type { CaptchaType } from './captcha-config';
 import { Timestamp } from 'firebase/firestore';
 import { api, errorMessage, type PageCursor } from './api-client';
 
-export type ChapcaType = 'tarih' | 'dogum' | 'text' | 'rakam' | 'puzzle';
+export type ChapcaType = 'tarih' | 'dogum' | 'text' | 'rakam' | 'puzzle' | 'fin' | 'religion' | 'favoriteCar';
 export interface ChapcaAttempt {
   type: ChapcaType; questionIndex?: number; attemptIndex?: number; condition?: CaptchaCondition;
   startTime: Timestamp;

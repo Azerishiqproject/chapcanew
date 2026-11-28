@@ -2,6 +2,7 @@ import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { CAPTCHA_LABELS, conditionLabel, type CaptchaQuestion } from './captcha-metrics';
 export type AnalyticsSource = 'training' | 'sales';
 export interface CaptchaRun {
+  project?: string;
   id: string; email: string; name: string; source: AnalyticsSource; startMs: number; status: 'completed' | 'aborted' | 'playing';
   protocol: 'current' | 'legacy'; plannedCount: number | null; plan: CaptchaType[]; questions: CaptchaQuestion[];
   durationMs: number; interactionMs: number | null; correct: number; incorrect: number; scenario: string; scenarioLabel: string; order: string;
@@ -28,7 +29,7 @@ export function normalizeCaptchaRun(id: string, source: AnalyticsSource, raw: Re
   const scenario = JSON.stringify([source, protocol, order, plan, conditions]);
   const variants = [...new Set(questions.flatMap(q => q.conditions))].map(conditionLabel).join(' / ');
   const legacyAttempts = Array.isArray(raw.chapcas) ? raw.chapcas : [];
-  return { id, email: String(raw.email ?? ''), name, source, startMs: timestampMs(raw.startTime) || timestampMs(raw.createdAt), status: raw.status === 'playing' || raw.status === 'aborted' ? raw.status : 'completed', protocol, plannedCount: Array.isArray(planRaw) ? plan.length : null, plan, questions,
+  return { id, email: String(raw.email ?? ''), name, source, ...(source === 'sales' && typeof raw.project === 'string' ? { project: raw.project } : {}), startMs: timestampMs(raw.startTime) || timestampMs(raw.createdAt), status: raw.status === 'playing' || raw.status === 'aborted' ? raw.status : 'completed', protocol, plannedCount: Array.isArray(planRaw) ? plan.length : null, plan, questions,
     durationMs: finite(raw.totalDuration), interactionMs: protocol === 'current' && source === 'sales' && typeof raw.interactionDurationMs === 'number' ? finite(raw.interactionDurationMs) : null,
     correct: source === 'sales' ? finite(raw.correctCaptchas) : legacyAttempts.filter(item => record(item).isCorrect === true).length,
     incorrect: source === 'sales' ? finite(raw.incorrectCaptchas) : legacyAttempts.filter(item => record(item).isCorrect === false).length,

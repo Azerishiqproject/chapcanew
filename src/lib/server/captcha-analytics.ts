@@ -12,7 +12,7 @@ export async function captchaAnalytics(identity: Identity, email: string | null)
   const sources = [['training', 'chapcaSessions'], ['sales', 'salesSessions']] as const;
   const data = await Promise.all(sources.map(async ([source, collection]: readonly [AnalyticsSource, string]) => {
     const query = target ? db.collection(collection).where('email', '==', target) : db.collection(collection);
-    const snapshot = await query.select('email', 'startTime', 'createdAt', 'status', 'metricsVersion', 'plan', 'order', 'captchaConfig.enabled', 'captchaConfig.plan', 'captchaQuestions', 'totalDuration', 'interactionDurationMs', 'correctCaptchas', 'incorrectCaptchas', 'chapcas').get();
+    const snapshot = await query.select('email', 'project', 'startTime', 'createdAt', 'status', 'metricsVersion', 'plan', 'order', 'captchaConfig.enabled', 'captchaConfig.plan', 'captchaQuestions', 'totalDuration', 'interactionDurationMs', 'correctCaptchas', 'incorrectCaptchas', 'chapcas').get();
     return snapshot.docs.filter(doc => names.has(String(doc.data().email))).map(doc => normalizeCaptchaRun(doc.id, source, doc.data(), names.get(String(doc.data().email)) ?? String(doc.data().email)));
   }));
   return { runs: data.flat(), generatedAt: Date.now() };

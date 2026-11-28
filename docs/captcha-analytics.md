@@ -1,6 +1,6 @@
 # CAPTCHA ölçümü ve koç paneli
 
-Admin ana sayfasındaki **CAPTCHA məşqçi paneli** `/admin/captcha` yolunu açar. Aynı analiz kullanıcı profilinin Security ve Sales sekmelerinde ilgili kişi/kaynak için bulunur. Kimlik doğrulama ve admin kontrolü sunucuda yapılır; normal kullanıcı analiz API'sini okuyamaz.
+Admin ana sayfasındaki **Məşqçi analizi və sıralamalar** `/admin/analysis` yolunu açar. AIM, satış demosu ve CAPTCHA eğitimi ayrı kategorilerdir; önceki `/admin/aim` ve `/admin/captcha` bağlantıları da sade paneli açar. Ayrıntılı analiz kapalı gelir ve istenince açılır. Aynı analiz kullanıcı profilinin Security ve Sales sekmelerinde ilgili kişi/kaynak için bulunur. Kimlik doğrulama ve admin kontrolü sunucuda yapılır; normal kullanıcı analiz API'sini okuyamaz.
 
 ## Karşılaştırma mantığı
 
@@ -20,7 +20,7 @@ Tam ssenaryo filtresi kaynak, ölçüm sürümü, gerçek CAPTCHA dizisi, antren
 
 Satışın mevcut üç saniyelik olay kuyruğu korunur. Koşul olayları sunucuda izinli alanlarla doğrulanır; her sonuç önceki aktif denemeye eklenerek soru özeti sunucuda üretilir. Geri bildirim, gizli sekme ve etkileşim süreleri ayrı sayaçlardır. Eski açık bir turun ölçüm sürümü sonradan yeni kabul edilmez. Yeni satış istemcisi tur başlatırken sürümünü bildirir; bunu bildirmeyen önceki istemciler yeni veriyle aynı gruba alınmaz.
 
-Ayrı CAPTCHA antrenmanı başlangıçta gerçek tür dizisini sabitler. Hazır olma bildirimi her denemeyi başlatır; yanlış cevapta aynı sorunun denemesi biter, geri bildirim sonrasında yeni deneme başlar. Önceki birikimli süreyi her hatada yeniden toplama kaldırılmıştır. Sunucu plan/sıra, koşul, zaman sınırları ve tamamlanma durumunu doğrular; sayıları ve soruları denemelerden üretir. Bir istemci tur kimliğiyle yeniden kayıt aynı belgeyi döndürür; değiştirilmiş kayıt reddedilir. Tamamlanma/durdurma/ayrılma sırasında sonuç gönderilir. Aniden kapanan tarayıcı, bağlantı kesilmesi veya gönderilemeyen sayfa ayrılışında antrenmanın son kaydı kaybolabilir; bu akış sürekli sunucuya yazılan satış olay kuyruğuyla aynı dayanıklılık garantisini vermez. Paket sınırı nedeniyle antrenmanda en fazla 50 planlı soru ve 200 cevap denemesi bulunur.
+Ayrı CAPTCHA antrenmanı başlangıçta gerçek tür dizisini sabitler. Hazır olma bildirimi her denemeyi başlatır; yanlış cevapta aynı sorunun denemesi biter, geri bildirim sonrasında yeni deneme başlar. Önceki birikimli süreyi her hatada yeniden toplama kaldırılmıştır. Sunucu plan/sıra, koşul, zaman sınırları ve tamamlanma durumunu doğrular; sayıları ve soruları denemelerden üretir. Bir istemci tur kimliğiyle yeniden kayıt aynı belgeyi döndürür; değiştirilmiş kayıt reddedilir. Tamamlanma/durdurma/ayrılma sırasında sonuç gönderilir. Biten sonuç kullanıcı ve tur kimliğiyle tarayıcıdaki gönderim kuyruğuna alınır; yeniden girişte aynı kullanıcı için tekrar gönderilir. Başarılı gönderimden sonra yalnız ilgili kayıt silinir. Bitmeden aniden kapanan tarayıcıda son aktif tur kaybolabilir; bu akış satışın sürekli olay kuyruğuyla aynı garantiye sahip değildir. Sekiz türün her biri için 1–10 tekrar, toplam en fazla 80 planlı soru ve 200 cevap denemesi desteklenir.
 
 Önceki kayıtlarda bireysel aktif süre, koşul veya seçilen toplam sayı bulunmayabilir. Bunlar `legacy` olarak ayrı tarihçede korunur. Eksik alanlardan sahte tekil örnek, median veya P90 üretilmez; yeni karşılaştırma ortalamalarına eklenmez. Sürüm yükseltmesi eski oturumlara veri yazmaz.
 
@@ -33,3 +33,15 @@ Kaynak, kullanıcı, plan sayısı, tür, koşul, durum, ölçüm sürümü, tar
 Büyük geçmişlerde her yenilemenin tüm eşleşen özetleri okuma maliyeti vardır. Grafik en son 30 veri gününü çizer; hesaplamalar seçilen tarih aralığının tüm verilerini kullanır. Firestore kuralları ve sorgu indekslerinde değişiklik gerekmez.
 
 Kontroller: `npm run test:analytics`, `npm run test:captcha`, `npm run test:sales`, yerel Auth/Firestore emülatörleriyle `npm run test:integration`, TypeScript ve production build. Görsel kanıtlar yalnızca sentetik emülatör kayıtlarıyla hazırlanır.
+
+## Sade kategori sıralamaları
+
+AIM ortalama vuruş = aynı koşuldaki tamamlanan turların toplam vuruşu / tur sayısı; rekord = aynı örnekteki en yüksek vuruş. İkisi ayrı sıralama seçeneğidir. Eski/natamam veya cihaz değişimi nedeniyle karşılaştırılamayan oyunlar katılmaz. Oyun ayarları, tempo sürümü ve cihaz/arena koşulu birlikte gruplanır. Yarım oyunlar ayrıca sayılır. Rekord daha çok oynayan oyuncuya daha fazla fırsat sunduğu için tur sayısı her satırda görünür.
+
+Satışta 2, 3, 4 ve 5 CAPTCHA ayrı düğmelerdedir. Aynı proje, gerçek tür sırası, aşama ve giriş koşulu paylaşan tamamlanmış turlar karşılaştırılır. Varsayılan sıralama ortalama toplam tur süresidir; CAPTCHA başına aktif süre, ilk denemede çözüm oranı ve en iyi tur da seçilebilir. Median, hata sayısı, ilk denemede çözüm ve aynı planın tüm koşulları üzerinden tamamlama oranı birlikte gösterilir. Eksik/bilinmeyen koşullar veya tekrarında koşulu değişmiş sorular bu dar sıralama örneğine katılmaz. Bu yüzden sıralama bütün oyunların koşulsuz beceri puanı değildir.
+
+Her iki listede tarih, minimum tamamlanan tur (varsayılan 3), koşul ve kullanıcı araması vardır. Otomatik koşul seçimi sonuca bakmadan önce en çok oyuncuyu, eşitlikte en çok tamamlanan turu kapsayan grubu seçer. Minimumu geçmeyen kullanıcı gösterilir ama sıra almaz. Birincil ölçüt eşitse sıra paylaşılır. Arama filtrelendikten sonra sıra yeniden numaralanmaz. Karar başlığı yalnız seçilen ölçüte ve koşula aittir.
+
+Ayrıntılı kullanıcı karşılaştırmasındaki isteğe bağlı A/B önerisi daha tutucudur: iki oyuncuda da aynı senaryoda en az 10 tamamlanmış tur ve 30 çözüm; aynı plan için en az %80 tamamlama ister. Hız önerisinde ortalama ve tur medianı en az %5 daha iyi olmalı, tur başına sürelerin merkez %50 aralıkları ayrılmalı ve ilk-deneme/hata/tamamlama kötüleşmemelidir. Doğruluk önerisinde ilk deneme en az 5 yüzde puanı iyi, merkez doğruluk aralıkları ayrı ve ortalama/median süre daha yavaş olmamalıdır. Şartlar sağlanmazsa kazanan verilmez. Bunlar uygulama karar eşikleri olup istatistiksel güven veya bütün beceriler için kesin üstünlük iddiası değildir.
+
+Ana sayfadaki CAPTCHA eğitim ekranı sekiz tür, 2/5 hızlı planları, tekrar sayısı, sabitlenen rastgele sıra, ilerleme, görünür aktif sayaç ve soru/tür bazında sonuçlarla aynı ölçüm modelini kullanır. Cevap ayarları yalnız o eğitim turuna uygulanır; satış ayarları değiştirilmez. Sonuç kaydına ham/kişisel cevaplar konulmaz. Kontrol: `npm run test:training`.
