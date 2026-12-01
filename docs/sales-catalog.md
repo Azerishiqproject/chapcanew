@@ -25,6 +25,12 @@ Bu projedeki oda sayısı, dış perimetr alanı, DƏDRX çıkartış alanı ve 
 
 `saleList` metaverisi kaynak dosya yolunu, SHA-256 özetini, aktarım tarihini, bina ve mənzil sayısını tutar. Aynı dosyadan tekrar üretmek için `pypdf` kurulu Python ile `python scripts/import-bineqedi-sale.py` çalıştırılır. Aktarım 1–839 satır sırasını, adreslerin benzersizliğini ve kat sınırlarını doğrular; katları sadece bütün mənzil kayıtları aynı olduğunda sıkıştırır. Satış listeli projeler sunucudaki mimari plan yenilemesiyle genişletilemez. Son aktarım ayrıca bağımsız `pdfplumber` tablo çıkarımıyla 839 adresin bütün alanları üzerinden karşılaştırıldı.
 
+### Şirvan: 201 mənzilin satış listesi
+
+1 Aralık 2026'da kullanıcının sağladığı 5 sayfalık `docs/sources/shirvan-sale-201.pdf` aktarıldı. Şirvan (`300015`) için önceki 1.264 mimari plan adresi yerine PDF'deki **17 binada 201 ayrı mənzil** seçilebilir. Bina/giriş/kat/mənzil, oda sayısı, dış perimetr ve DƏDRX alanları ile liste fiyatları kaynaktan gelir. Örneğin 5 / 31 girişinde yalnızca 2–5. katların 1 numaralı mənzili; 5 / 33 girişinde ise 1, 6, 7. katlar bulunur. İlk satırdaki 5 / 31 / 2 / 1 adresi 4 oda, 98,70 / 120,90 m² ve 93.765 AZN'dir. `93,765.00` biçimindeki PDF fiyatları binlik virgülü ve ondalık kısmı ayrı işlenerek aktarılır.
+
+Tekrar üretim: `python scripts/import-shirvan-sale.py`. Her iki aktarım komutu `scripts/sale_list_import.py` doğrulayıcısını kullanır. Katalog sürümü bütün projelerin içeriğinden türetilir; önceki bir PDF'yi yeniden aktarmak diğer satış listesini veya sürüm bilgisini geri almaz. Şirvan'ın 201 satırının tamamı bağımsız `pdfplumber` tablo çıkarımıyla karşılaştırıldı. Binəqədi dahil diğer 10 projenin verileri korundu.
+
 ## Süre, geçmiş ve admin ortalamaları
 
 Tur, ayarlar doğrulandıktan sonra `sales/runs` üzerinden sunucuda oluşturulur. Aynı istemci tur kimliği tekrar gönderilse de tek belge açılır. Seçimler, alan odakları, aşama geçişleri, aramalar, sıfırlamalar, katalog yükleme sonuçları, CAPTCHA açılış/kapanış/tekrar/doğru/yanlış olayları, sayfanın ön/arka plana gelmesi ve tur bitişi sıralı olaylar olarak tutulur. Yazılan CAPTCHA cevapları kaydedilmez. Tarihçe yalnızca uygulamanın anlamlı işlemlerini içerir; ham mouse hareketleri/tuş metinleri toplanmaz.

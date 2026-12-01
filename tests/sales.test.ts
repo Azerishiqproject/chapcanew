@@ -67,6 +67,38 @@ test('Bineqedi offers exactly the 839 sale-list apartments, preserving actual fl
   await assert.rejects(fetchBuilding(project.id, '3', reader), /Bina tapılmadı/);
   assert.equal(requests, 0);
 });
+test('Shirvan offers only its 201 listed apartments and exact entrance-specific floors and prices', async () => {
+  const project = projectFor('300015')!;
+  assert.equal(project.saleList?.totalApartments, 201);
+  assert.equal(project.saleList?.buildingCount, 17);
+  assert.deepEqual(addressOptions({ ...emptyAddress, projectId: project.id }).buildings, ['5', '6', '7', '8', '9', '11', '12', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25']);
+  const addresses = new Set<string>();
+  for (const building of project.buildings) for (const layout of building.layouts) for (const floor of layout.floors) for (const unit of layout.units) {
+    const address = { projectId: project.id, building: building.number, entrance: unit[0], floor: String(floor), apartment: unit[1] };
+    const key = JSON.stringify(address);
+    assert.equal(addresses.has(key), false); addresses.add(key);
+    assert.ok(findApartment(address)!.price! > 0);
+  }
+  assert.equal(addresses.size, 201);
+  const first = { projectId: project.id, building: '5', entrance: '31', floor: '2', apartment: '1' };
+  assert.deepEqual(findApartment(first), { ...first, floorCount: 9, rooms: 4, internalArea: 98.7, externalArea: 120.9, price: 93765 });
+  assert.deepEqual(addressOptions(first).floors, ['2', '3', '4', '5']);
+  assert.deepEqual(addressOptions(first).apartments, ['1']);
+  assert.deepEqual(addressOptions({ ...first, entrance: '33', floor: '1' }).floors, ['1', '6', '7']);
+  assert.deepEqual(addressOptions({ ...first, entrance: '33', floor: '1' }).apartments, ['1', '3']);
+  const separate = { projectId: project.id, building: '6', entrance: '37', floor: '2', apartment: '2' };
+  assert.deepEqual(addressOptions(separate).floors, ['2', '7', '9']);
+  assert.deepEqual(findApartment(separate), { ...separate, floorCount: 9, rooms: 2, internalArea: 57.7, externalArea: 71.2, price: 54815 });
+  const last = { projectId: project.id, building: '25', entrance: '101', floor: '7', apartment: '3' };
+  assert.deepEqual(findApartment(last), { ...last, floorCount: 9, rooms: 4, internalArea: 98.7, externalArea: 120.9, price: 93765 });
+  assert.equal(apartmentPrice(findApartment(first)!.price), '93 765');
+  for (const invalid of [{ ...first, floor: '1' }, { ...first, apartment: '2' }, { ...first, building: '1' }, { ...separate, floor: '3' }]) assert.equal(findApartment(invalid), null);
+  let requests = 0;
+  const source = project.buildings.find(b => b.number === '5');
+  assert.equal(await fetchBuilding(project.id, '5', async () => { requests++; throw new Error('Sale list must remain local'); }, true), source);
+  await assert.rejects(fetchBuilding(project.id, '1'), /Bina tapılmadı/);
+  assert.equal(requests, 0);
+});
 test('Every selectable demo building is ready locally; empty official plans are not offered', async () => {
   let requests = 0;
   for (const project of salesCatalog.projects) for (const building of project.buildings) {
