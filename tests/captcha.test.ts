@@ -115,7 +115,7 @@ test('Twenty shared prompt openings require reading the requested date and do no
       assert.equal(pickDatePrompt(undefined, () => (i + .5) / 20), i);
       assert.match(prompts[i], mode === 'date' ? /bugünkü tarixi/ : /doğum tarixinizi/);
       assert.equal(prompts[i].split(' ')[0], datePrompt(mode === 'date' ? 'birthdate' : 'date', i).split(' ')[0]);
-      assert.match(datePrompt('date', i, true), /ayarlarda saxladığınız tarixi/);
+      assert.doesNotMatch(prompts[i], /oxu|tapşırıq|təlimat|ayarlarda|saxladığınız/i);
       for (let j = 0; j < 19; j++) assert.notEqual(pickDatePrompt(i, () => (j + .5) / 19), i);
     }
   }

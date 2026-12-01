@@ -30,7 +30,6 @@ export default function NumericCaptcha({ mode, correctDate, onVerify, onReady }:
   const [prompt, setPrompt] = useState(() => pickDatePrompt());
   const { blocked, error, submit, clearError } = useCaptchaFeedback(onVerify, () => { setInput(''); setTarget(newNumber()); setKeypad(keypad()); setChallenge(makeDate()); setPrompt(previous => pickDatePrompt(previous)); }, () => onReady?.(challenge ? { variant: challenge.fixed ?? 'full', inputLength: dateInputLength(challenge) } : { variant: 'standard', inputLength: 6 }));
   const parts = challenge ? dateEntryParts(challenge, input) : null;
-  const customDate = mode === 'date' && challenge?.expected !== dateText();
   const activePart = challenge ? DATE_PARTS.find(part => part !== challenge.fixed && (parts?.[part].length ?? 0) < DATE_WIDTHS[part]) : null;
   function handleClear() { if (!blocked) { setInput(''); clearError(); } }
   function handleBackspace() { if (!blocked) { setInput(value => value.slice(0, -1)); clearError(); } }
@@ -50,10 +49,9 @@ export default function NumericCaptcha({ mode, correctDate, onVerify, onReady }:
       <div className="absolute top-0 left-0 right-0 h-20 bg-gradient-to-b from-[#e0f7fa] to-transparent pointer-events-none opacity-60" />
 
       <h3 className="text-[14px] font-bold text-gray-900 mb-5 relative z-10 leading-snug px-1">
-        {mode === 'number' ? 'Aşağıdakı rəqəmi daxil edin:' : datePrompt(mode, prompt, customDate)}
+        {mode === 'number' ? 'Aşağıdakı rəqəmi daxil edin:' : datePrompt(mode, prompt)}
       </h3>
 
-      {customDate && <p role="note" className="text-[11px] text-gray-600 mb-3 px-1 relative z-10">Bu yoxlamada ayarlarda saxladığınız tarix istifadə olunur. Bugünkü tarix üçün ayarı yeniləyin.</p>}
       {mode === 'number' && <div className="text-[24px] font-black text-[#00965e] mb-5 tracking-[0.2em] text-center relative z-10 font-mono italic">{target}</div>}
       {/* Input Area */}
       <div className="bg-gray-50 border border-gray-100 rounded-xl p-2.5 mb-5 relative z-10 shadow-sm mx-0.5">

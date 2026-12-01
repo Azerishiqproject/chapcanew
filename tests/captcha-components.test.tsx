@@ -160,8 +160,8 @@ for (const random of [0, .25, .5, .75]) for (const [label, Component] of [['date
     const answers: boolean[] = [], expected = createDateChallenge('16/12/2026', () => random);
     const view = ui.render(<Component correctDate="16.12.2026" onVerify={value => answers.push(value)} />);
     if (label === 'date') {
-      assert.match(view.getByRole('heading').textContent!, /ayarlarda saxladığınız tarixi/);
-      assert.match(view.getByRole('note').textContent!, /ayarlarda saxladığınız tarix/);
+      assert.match(view.getByRole('heading').textContent!, /bugünkü tarixi/);
+      assert.equal(view.queryByRole('note'), null);
     }
     const editable = DATE_PARTS.filter(part => part !== expected.fixed);
     assert.equal(view.getByRole('group', { name: DATE_LABELS[editable[0]] }).getAttribute('aria-current'), 'step');
