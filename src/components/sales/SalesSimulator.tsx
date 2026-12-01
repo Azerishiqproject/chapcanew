@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, errorMessage } from '@/lib/api-client';
 import { Timestamp } from 'firebase/firestore';
@@ -241,7 +242,9 @@ export default function SalesSimulator() {
   const nextDisabled = stepCountdown.seconds > 0 || (phase === 'project' ? !project : phase === 'payment' ? !payment : phase === 'method' ? !method : !result);
   return <div className={styles.page} data-view={phase}>
     <header className={styles.header}>
-      <Image src="/mida-logo.svg" alt="MİDA" width={45} height={43} priority />
+      <Link href="/demo" aria-label="MİDA — ayarlara qayıt" className={styles.logoLink}>
+        <Image src="/mida-logo.svg" alt="MİDA" width={45} height={43} priority />
+      </Link>
       <div className={styles.account}><span>{(userData?.name || user?.email || '').toLocaleUpperCase('az')}</span><button onClick={async () => { if (run) { try { await Promise.race([run.recorder.finish('logout'), new Promise(resolve => setTimeout(resolve, 1500))]); } catch {} } const response = await dispatch(logoutUser()); if (logoutUser.fulfilled.match(response)) router.push('/login'); }}>Çıxış et <LogOut size={13} /></button></div>
     </header>
     {complete && (saved || eliminated) && <div className={styles.saveNotice} role="status">{saveState === 'saving' ? 'Nəticə yadda saxlanılır…' : saveState === 'saved' ? 'Nəticə yadda saxlanıldı.' : <span role="alert">Nəticə saxlanılmadı: {saveError} <button disabled={saveState !== 'error'} onClick={() => void persist()}>Yenidən saxla</button></span>}</div>}

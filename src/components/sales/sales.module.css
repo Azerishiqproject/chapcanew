@@ -3,7 +3,7 @@
 .page button, .page select, .page input { font: inherit; }
 .page button { cursor: pointer; }
 .page button:disabled { cursor: default; }
-.page button:focus-visible, .page select:focus-visible, .page input:focus-visible, .page tr:focus-visible { outline: 2px solid #547cc5; outline-offset: 3px; }
+.page a:focus-visible, .page button:focus-visible, .page select:focus-visible, .page input:focus-visible, .page tr:focus-visible { outline: 2px solid #547cc5; outline-offset: 3px; }
 .page[data-view='payment'] { padding-top: 80px; }
 .page[data-view='method'] { --gutter: 50px; padding-top: 58px; }
 .page[data-view='method'] .header { padding: 0 50px; }
@@ -12,6 +12,7 @@
 .page[data-view='complete'] { padding-top: 0; }
 .header { height: 64px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 48px; background: #fff; }
 .header img { width: 45px; height: 43px; object-fit: contain; }
+.logoLink { display: inline-flex; align-items: center; border-radius: 4px; }
 .account { display: flex; align-items: center; gap: 20px; font-size: 13px; }
 .account button { border: 0; background: none; display: flex; align-items: center; gap: 8px; padding: 0; color: #5d5d5d; }
 .main { margin: 0 var(--gutter); }
