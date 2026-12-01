@@ -1,10 +1,18 @@
 import type { CaptchaType } from '@/lib/captcha-config';
-export type SalesPhase = 'project' | 'payment' | 'method' | 'search' | 'complete';
-export interface CaptchaChallenge { type: CaptchaType; step: 1 | 2 }
+export const SALES_CHECKPOINTS = ['project', 'payment', 'method', 'search'] as const;
+export type SalesCheckpoint = typeof SALES_CHECKPOINTS[number];
+export type SalesPhase = SalesCheckpoint | 'complete';
+// step retains the two historic timing groups; stage names the actual screen.
+export interface CaptchaChallenge { type: CaptchaType; step: 1 | 2; stage?: SalesCheckpoint }
+export function captchaStage(challenge: CaptchaChallenge): SalesCheckpoint { return challenge.stage ?? (challenge.step === 1 ? 'method' : 'search'); }
 export function captchaPlan(enabled: boolean, count: number, allowed: CaptchaType[], random = Math.random): CaptchaChallenge[] {
   if (!enabled) return [];
   const types: CaptchaType[] = allowed.length ? allowed : ['text'];
-  const firstCount = count <= 2 ? 1 : 1 + Math.floor(random() * (count - 1));
+  const shuffled = [...SALES_CHECKPOINTS];
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  const stages: SalesCheckpoint[] = shuffled.slice(0, Math.min(count, shuffled.length));
+  for (let i = stages.length; i < count; i++) stages.push(shuffled[Math.floor(random() * shuffled.length)]);
+  stages.sort((a, b) => SALES_CHECKPOINTS.indexOf(a) - SALES_CHECKPOINTS.indexOf(b));
   const plan: CaptchaChallenge[] = [];
   let bag: CaptchaType[] = [];
   for (let i = 0; i < count; i++) {
@@ -13,7 +21,8 @@ export function captchaPlan(enabled: boolean, count: number, allowed: CaptchaTyp
     const pool = candidates.length ? candidates : bag;
     const type = pool[Math.floor(random() * pool.length)];
     bag.splice(bag.indexOf(type), 1);
-    plan.push({ type, step: i < firstCount ? 1 : 2 });
+    const stage = stages[i];
+    plan.push({ type, step: stage === 'search' ? 2 : 1, stage });
   }
   return plan;
 }
@@ -50,8 +59,9 @@ export class CaptchaSequence {
   private visible = true;
   constructor(readonly plan: readonly CaptchaChallenge[], private now: () => number = () => Date.now()) {}
   get current() { return this.plan[this.progress]; }
-  open(step: 1 | 2) {
-    if (this.current?.step !== step) return false;
+  open(checkpoint: SalesCheckpoint | 1 | 2) {
+    const stage = typeof checkpoint === 'number' ? checkpoint === 1 ? 'method' : 'search' : checkpoint;
+    if (!this.current || captchaStage(this.current) !== stage) return false;
     if (this.status === 'idle') { this.status = 'answering'; this.startedAt = this.visible ? this.now() : null; }
     return this.status === 'answering';
   }

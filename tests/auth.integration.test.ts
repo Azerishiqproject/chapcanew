@@ -1,5 +1,5 @@
-import { salesActions, numbered } from './helpers/sales';
-import { captchaPlan, CaptchaSequence } from '../src/lib/sales-flow';
+import { salesActions, numbered, distributedSalesActions } from './helpers/sales';
+import { captchaPlan, captchaStage, CaptchaSequence, SALES_CHECKPOINTS } from '../src/lib/sales-flow';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
@@ -279,8 +279,8 @@ test('CAPTCHA settings persist per owner, validate enabled answers, and feed the
   const saved = (await call(`captcha-settings/${uid}`, 'GET', undefined, cookie)).data.settings;
   assert.deepEqual(saved.personalConfig, { fin: 'AB12CD3', religion: 'İslam', favoriteCar: 'Mercedes Benz' });
   const sequence = new CaptchaSequence(captchaPlan(saved.enabled, saved.requiredCount, saved.allowedTypes, () => .4));
-  for (const step of [1, 2] as const) while (sequence.current?.step === step) {
-    sequence.open(step); assert.ok(sequence.answer(true)); sequence.advance();
+  for (const stage of SALES_CHECKPOINTS) while (sequence.current && captchaStage(sequence.current) === stage) {
+    sequence.open(stage); assert.ok(sequence.answer(true)); sequence.advance();
   }
   assert.equal(sequence.logs.length, 3); assert.equal(sequence.progress, 3);
   assert.equal(new Set(sequence.logs.map(log => log.type)).size, 3);
@@ -370,6 +370,32 @@ test('sales computes CAPTCHA attempts and solve durations from events without pe
   assert.equal(JSON.stringify(history.data).includes('do-not-store-fixture-answer'), false);
   const overview = (await call('sales/overview?email=sales-captcha@example.com', 'GET', undefined, adminCookie)).data;
   assert.equal(overview.totalCorrect, 1); assert.equal(overview.totalIncorrect, 1); assert.equal(overview.averageCaptchaMs, 900); assert.equal(overview.captchaTypes.number.averageSolveMs, 900);
+});
+test('Distributed sales CAPTCHA stages survive the API and block skipping a screen checkpoint', async () => {
+  const email = 'distributed-captcha@example.com';
+  const created = await call('users', 'POST', { email, name: 'Distributed CAPTCHA', password }, adminCookie);
+  assert.equal(created.response.status, 201);
+  const uid = created.data.user.id, cookie = cookieFrom((await call('auth/login', 'POST', { email, password })).response, USER_COOKIE);
+  const config = { enabled: true, requiredCount: 4, allowedTypes: ['number'], dateConfig: { todayDate: '', birthDate: '' }, personalConfig: { fin: '', religion: '', favoriteCar: '' } };
+  assert.equal((await call(`captcha-settings/${uid}`, 'PUT', config, cookie)).response.status, 200);
+  const plan = captchaPlan(true, 4, ['number'], () => .4);
+  const invalid = plan.map(item => ({ ...item, stage: 'complete' }));
+  assert.equal((await call('sales/runs', 'POST', { clientRunId: 'distributed-invalid-001', plan: invalid }, cookie)).response.status, 409);
+  const started = await call('sales/runs', 'POST', { clientRunId: 'distributed-stages-001', metricsVersion: 2, plan }, cookie);
+  assert.equal(started.response.status, 201);
+  const id = started.data.id, actions = distributedSalesActions(plan), throughMs = actions.at(-1)![0];
+  await adminServices().db.collection('salesSessions').doc(id).update({ startTime: Timestamp.fromMillis(Date.now() - throughMs) });
+  const bypass = numbered(salesActions().slice(0, 2));
+  assert.equal((await call(`sales/runs/${id}/events`, 'POST', { batchIndex: 0, events: bypass, throughMs: 2000 }, cookie)).response.status, 400);
+  const events = numbered(actions);
+  assert.equal((await call(`sales/runs/${id}/events`, 'POST', { batchIndex: 0, events, throughMs }, cookie)).response.status, 200);
+  const listed = await call(`sessions/sales?email=${email}`, 'GET', undefined, adminCookie);
+  const run = listed.data.sessions.find((item: { id: string }) => item.id === id);
+  assert.deepEqual(run.captchaConfig.plan, plan);
+  assert.deepEqual(run.captchaQuestions.map((q: { stage: string }) => q.stage), SALES_CHECKPOINTS);
+  assert.equal(run.status, 'completed'); assert.equal(run.correctCaptchas, 4);
+  const history = await call(`sales/runs/${id}/events`, 'GET', undefined, adminCookie);
+  assert.deepEqual(history.data.events.filter((event: { type: string }) => event.type === 'captcha-open').map((event: { stage: string }) => event.stage), SALES_CHECKPOINTS);
 });
 test('Coach analytics reads every run, isolates admins, derives training samples and strips answers', async () => {
   const created = await call('users', 'POST', { email: 'analytics@example.com', name: 'Analytics User', password }, adminCookie);

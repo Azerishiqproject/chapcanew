@@ -13,7 +13,7 @@ import { captchaSettingsErrors, normalizeCaptchaSettings, resolveCaptchaSettings
 import { getUserCaptchaSettings } from '@/lib/captchaSettings';
 import { startSalesRun, type SalesSession } from '@/lib/salesSessions';
 import { apartmentPrice, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment, type CatalogBuilding } from '@/lib/sales-catalog';
-import { captchaPlan, CaptchaSequence, SalesClock, type SalesPhase } from '@/lib/sales-flow';
+import { captchaPlan, captchaStage, CaptchaSequence, SalesClock, type SalesCheckpoint, type SalesPhase } from '@/lib/sales-flow';
 import DateCaptcha from '@/components/DateCaptcha';
 import NumberCaptcha from '@/components/NumberCaptcha';
 import TextCaptcha from '@/components/TextCaptcha';
@@ -71,7 +71,7 @@ export default function SalesSimulator() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
   const busy = useRef(false), finished = useRef(false);
-  const pendingAction = useRef<'method' | 'search'>('method');
+  const pendingAction = useRef<SalesCheckpoint>('project');
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const project = projectFor(address.projectId);
@@ -147,17 +147,18 @@ export default function SalesSimulator() {
       if (field === 'building' && value) void loadBuilding(address.projectId, value);
     }
   }, [address.projectId, loadBuilding, track]);
-  function proceed(action: 'method' | 'search') {
+  function proceed(action: SalesCheckpoint) {
     if (!run) return;
-    if (action === 'method') { track({ type: 'phase', phase: 'search' }); run.clock.enter(2); setPhase('search'); }
+    if (action === 'project') { track({ type: 'phase', phase: 'payment' }); setPhase('payment'); }
+    else if (action === 'payment') { track({ type: 'phase', phase: 'method' }); setPhase('method'); }
+    else if (action === 'method') { track({ type: 'phase', phase: 'search' }); run.clock.enter(2); setPhase('search'); }
     else { track({ type: 'search', found: !!apartment }); setResult(apartment); }
   }
-  function gated(action: 'method' | 'search') {
-    if (!run) return;
-    const step = action === 'method' ? 1 : 2;
-    if (run.sequence.current?.step === step) {
+  function gated(action: SalesCheckpoint) {
+    if (!run || captchaOpen || busy.current) return;
+    if (run.sequence.current && captchaStage(run.sequence.current) === action) {
       pendingAction.current = action;
-      if (run.sequence.open(step)) { track({ type: 'captcha-open', index: run.sequence.progress }); setCaptchaOpen(true); }
+      if (run.sequence.open(action)) { track({ type: 'captcha-open', index: run.sequence.progress }); setCaptchaOpen(true); }
     } else proceed(action);
   }
   function closeCaptcha() {
@@ -174,9 +175,9 @@ export default function SalesSimulator() {
     }
     setLogs([...run.sequence.logs]); setVerified(true);
     feedbackTimer.current = setTimeout(() => {
-      const action = pendingAction.current, step = action === 'method' ? 1 : 2;
+      const action = pendingAction.current;
       run.sequence.advance(); setProgress(run.sequence.progress); setVerified(false); setCaptchaKey(key => key + 1); busy.current = false;
-      if (run.sequence.current?.step === step) { run.sequence.open(step); track({ type: 'captcha-open', index: run.sequence.progress }); }
+      if (run.sequence.current && captchaStage(run.sequence.current) === action) { run.sequence.open(action); track({ type: 'captcha-open', index: run.sequence.progress }); }
       else { setCaptchaOpen(false); proceed(action); }
     }, 1000);
   }
@@ -207,8 +208,8 @@ export default function SalesSimulator() {
   }
   function next() {
     if (!stepCountdown.canAdvance()) return;
-    if (phase === 'project' && project) { track({ type: 'phase', phase: 'payment' }); setPhase('payment'); }
-    else if (phase === 'payment' && payment) { track({ type: 'phase', phase: 'method' }); setPhase('method'); }
+    if (phase === 'project' && project) gated('project');
+    else if (phase === 'payment' && payment) gated('payment');
     else if (phase === 'method' && method) gated('method');
     else if (phase === 'search' && result) finish();
   }

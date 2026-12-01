@@ -1,8 +1,8 @@
 import { addQuestionAttempt, validCondition, type CaptchaQuestion, type CaptchaCondition } from './captcha-metrics';
 import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
-import type { CaptchaChallenge } from './sales-flow';
+import { captchaStage, SALES_CHECKPOINTS, type CaptchaChallenge } from './sales-flow';
 import { addressOptions, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment } from './sales-catalog';
-export const SALES_PHASES = ['project', 'payment', 'method', 'search'] as const;
+export const SALES_PHASES = SALES_CHECKPOINTS;
 export type SalesStage = typeof SALES_PHASES[number];
 export type SalesField = keyof SalesAddress | 'payment' | 'method';
 export type SalesAction =
@@ -36,9 +36,17 @@ export function initialSalesRuntime(): SalesRuntime {
 }
 export function validateSalesPlan(enabled: boolean, count: number, allowed: CaptchaType[], plan: CaptchaChallenge[]) {
   if (!Number.isInteger(count) || count < 1 || count > 5 || plan.length !== (enabled ? count : 0) || allowed.some(type => !CAPTCHA_TYPES.includes(type))) fail('Geçersiz CAPTCHA planı.');
-  if (enabled && (!allowed.length || plan[0]?.step !== 1 || (count > 1 && plan.at(-1)?.step !== 2))) fail('Geçersiz CAPTCHA dağılımı.');
-  let lastStep = 1;
-  for (const item of plan) { if (!allowed.includes(item.type) || ![1, 2].includes(item.step) || item.step < lastStep) fail('Geçersiz CAPTCHA türü/sırası.'); lastStep = item.step; }
+  const distributed = plan.some(item => item.stage !== undefined);
+  if (enabled && !allowed.length) fail('Geçersiz CAPTCHA dağılımı.');
+  if (distributed) {
+    if (plan.some(item => !item.stage || !SALES_PHASES.includes(item.stage) || item.step !== (item.stage === 'search' ? 2 : 1)) || new Set(plan.map(item => item.stage)).size !== Math.min(count, SALES_PHASES.length)) fail('Geçersiz CAPTCHA dağılımı.');
+  } else if (enabled && (plan[0]?.step !== 1 || (count > 1 && plan.at(-1)?.step !== 2))) fail('Geçersiz CAPTCHA dağılımı.');
+  let lastStage = -1;
+  for (const item of plan) {
+    const stage = SALES_PHASES.indexOf(captchaStage(item));
+    if (!allowed.includes(item.type) || ![1, 2].includes(item.step) || stage < lastStage) fail('Geçersiz CAPTCHA türü/sırası.');
+    lastStage = stage;
+  }
 }
 function advance(state: SalesRuntime, atMs: number) {
   if (!Number.isFinite(atMs) || atMs < state.atMs || atMs > MAX_SALES_MS) fail('Geçersiz olay zamanı.');
@@ -61,7 +69,8 @@ export function applySalesEvents(previous: SalesRuntime, events: SalesEvent[], t
         if (blocked || !SALES_PHASES.includes(input.phase)) fail('Aşama değiştirilemez.');
         const from = SALES_PHASES.indexOf(state.phase), to = SALES_PHASES.indexOf(input.phase);
         if (Math.abs(to - from) !== 1) fail('Geçersiz aşama geçişi.');
-        if (to > from && ((input.phase === 'payment' && !state.address.projectId) || (input.phase === 'method' && !state.payment) || (input.phase === 'search' && (!state.method || plan[state.progress]?.step === 1)))) fail('Seçimler tamamlanmadı.');
+        const pending = plan[state.progress];
+        if (to > from && ((input.phase === 'payment' && !state.address.projectId) || (input.phase === 'method' && !state.payment) || (input.phase === 'search' && !state.method) || (pending && SALES_PHASES.indexOf(captchaStage(pending)) <= from))) fail('Seçimler tamamlanmadı.');
         if (to < from) state.backCount++;
         state.captchaFeedback = false; state.phase = input.phase; state.result = null; break;
       }
@@ -94,7 +103,7 @@ export function applySalesEvents(previous: SalesRuntime, events: SalesEvent[], t
       case 'catalog': if (input.status === 'error') state.catalogErrors++; break;
       case 'captcha-open': {
         const challenge = plan[state.progress];
-        if (blocked || !challenge || input.index !== state.progress || (challenge.step === 1 ? state.phase !== 'method' : state.phase !== 'search')) fail('Geçersiz CAPTCHA açılışı.');
+        if (blocked || !challenge || input.index !== state.progress || captchaStage(challenge) !== state.phase) fail('Geçersiz CAPTCHA açılışı.');
         state.captchaFeedback = false; state.captchaCondition = { variant: 'unknown' }; state.captchaActive = true; event.captchaType = challenge.type; break;
       }
       case 'captcha-close': if (!state.captchaActive || input.index !== state.progress) fail('CAPTCHA açık değil.'); state.captchaActive = false; event.captchaType = plan[state.progress].type; break;

@@ -6,7 +6,7 @@ import { ApiError, digest, record, text } from './security';
 import { requireAdmin, requireOwner, type Identity } from './session';
 import { resolveCaptchaSettings, captchaSettingsErrors, type CaptchaType } from '../captcha-config';
 import { applySalesEvents, initialSalesRuntime, MAX_SALES_MS, salesSummary, validateSalesPlan, type SalesEvent, type SalesField, type SalesRuntime, type SalesStage } from '../sales-telemetry';
-import type { CaptchaChallenge } from '../sales-flow';
+import type { CaptchaChallenge, SalesCheckpoint } from '../sales-flow';
 import { summarizeSalesSessions } from '../sales-analytics';
 const integer = (value: unknown, max = 1000000) => { if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > max) throw new ApiError(400, 'Geçersiz sayı.'); return value; };
 const boolean = (value: unknown) => { if (typeof value !== 'boolean') throw new ApiError(400, 'Geçersiz mantıksal değer.'); return value; };
@@ -39,7 +39,7 @@ export async function startSalesRun(identity: Identity, input: Record<string, un
   const { db } = adminServices(), ref = db.collection('salesSessions').doc(digest(`sales:${identity.uid}:${clientId}`));
   const settings = resolveCaptchaSettings((await db.collection('captchaSettings').doc(identity.uid).get()).data());
   const errors = captchaSettingsErrors(settings); if (errors.length) throw new ApiError(400, errors.join(' '));
-  const plan: CaptchaChallenge[] = input.plan.map(value => { const item = record(value); return { type: text(item.type, 30) as CaptchaType, step: integer(item.step, 2) as 1 | 2 }; });
+  const plan: CaptchaChallenge[] = input.plan.map(value => { const item = record(value); return { type: text(item.type, 30) as CaptchaType, step: integer(item.step, 2) as 1 | 2, ...(item.stage === undefined ? {} : { stage: text(item.stage, 20) as SalesCheckpoint }) }; });
   try { validateSalesPlan(settings.enabled, settings.requiredCount, settings.allowedTypes, plan); } catch (error) { throw new ApiError(409, (error as Error).message); }
   await db.runTransaction(async transaction => {
     if ((await transaction.get(ref)).exists) return;

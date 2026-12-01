@@ -1,4 +1,5 @@
-import { salesActions, numbered } from './helpers/sales';
+import { salesActions, numbered, distributedSalesActions } from './helpers/sales';
+import { captchaPlan, captchaStage, SALES_CHECKPOINTS, type CaptchaChallenge } from '../src/lib/sales-flow';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applySalesEvents, initialSalesRuntime, salesSummary, validateSalesPlan, type SalesAction } from '../src/lib/sales-telemetry';
@@ -23,6 +24,32 @@ test('Telemetry rejects impossible transitions, malformed order, nonexistent uni
   const early = salesActions().slice(0, 11); early.push([8500, { type: 'finish', reason: 'selected' }]);
   assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered(early), 8500, []));
   assert.throws(() => validateSalesPlan(true, 3, ['number'], [{ type: 'number', step: 1 }]));
+});
+test('Random screen checkpoints validate, cannot be skipped, and record the correct stage throughout complete flows', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 100; seed++) for (let count = 1; count <= 5; count++) {
+    let value = seed * 1234567; const random = () => ((value = value * 16807 % 2147483647) - 1) / 2147483646;
+    const plan = captchaPlan(true, count, ['number', 'text'], random);
+    validateSalesPlan(true, count, ['number', 'text'], plan);
+    const actions = distributedSalesActions(plan), throughMs = actions.at(-1)![0];
+    const { state, events } = applySalesEvents(initialSalesRuntime(), numbered(actions), throughMs, plan);
+    assert.equal(state.ended, 'selected'); assert.equal(state.correct, count); assert.equal(state.progress, count);
+    assert.deepEqual(state.captchaQuestions?.map(q => q.stage), plan.map(captchaStage));
+    assert.deepEqual(events.filter(e => e.type === 'captcha-open').map(e => e.stage), plan.map(captchaStage));
+    plan.forEach(item => seen.add(captchaStage(item)));
+    const skipped = actions.filter(([, action]) => !action.type.startsWith('captcha-'));
+    assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered(skipped), throughMs, plan));
+  }
+  assert.deepEqual([...seen].sort(), [...SALES_CHECKPOINTS].sort());
+  const early: CaptchaChallenge[] = [{ type: 'number', step: 1, stage: 'project' }];
+  assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered([[0, { type: 'captcha-open', index: 0 }]]), 0, [{ ...early[0], stage: 'payment' }]));
+  const invalid: CaptchaChallenge[][] = [
+    [{ type: 'number', step: 2, stage: 'project' }],
+    [{ type: 'number', step: 1, stage: 'payment' }, { type: 'number', step: 1, stage: 'project' }],
+    [{ ...early[0] }, { ...early[0] }],
+    [{ ...early[0] }, { type: 'number', step: 2 }],
+  ];
+  for (const plan of invalid) assert.throws(() => validateSalesPlan(true, plan.length, ['number'], plan));
 });
 test('CAPTCHA results are counted once and active solve time excludes closed windows and feedback waits', () => {
   const plan = [{ type: 'number', step: 1 }, { type: 'puzzle', step: 1 }, { type: 'date', step: 2 }] as const;

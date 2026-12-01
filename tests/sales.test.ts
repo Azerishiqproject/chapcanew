@@ -131,12 +131,12 @@ test('Stage timing includes returning to choices and stops exactly once', () => 
   assert.deepEqual(clock.finish(), { step1Duration: 7, step2Duration: 7 });
   at = 30000; clock.enter(1); assert.deepEqual(clock.finish(), { step1Duration: 7, step2Duration: 7 });
 });
-test('CAPTCHA settings retain total/type selection, guarantee both stages for multi-challenge runs', () => {
+test('CAPTCHA settings retain total/type selection and spread multi-challenge runs across distinct screens', () => {
   assert.deepEqual(captchaPlan(false, 5, ['number']), []);
-  assert.deepEqual(captchaPlan(true, 1, ['number']), [{ type: 'number', step: 1 }]);
+  assert.equal(captchaPlan(true, 1, ['number']).length, 1);
   for (const random of [() => 0, () => .999]) for (const count of [2, 3, 4, 5]) {
     const plan = captchaPlan(true, count, ['number', 'text'], random);
-    assert.equal(plan.length, count); assert.equal(new Set(plan.map(p => p.step)).size, 2);
+    assert.equal(plan.length, count); assert.equal(new Set(plan.map(p => p.stage)).size, Math.min(count, 4));
     for (let i = 1; i < plan.length; i++) assert.notEqual(plan[i].type, plan[i - 1].type);
   }
 });

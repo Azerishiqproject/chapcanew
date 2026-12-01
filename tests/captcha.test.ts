@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAPTCHA_TYPES, canonicalDate, captchaSettingsErrors, defaultCaptchaSettings, matchesAnswer, normalizeCaptchaSettings, resolveCaptchaSettings } from '../src/lib/captcha-config';
-import { captchaPlan, CaptchaSequence } from '../src/lib/sales-flow';
+import { captchaPlan, captchaStage, CaptchaSequence, SALES_CHECKPOINTS } from '../src/lib/sales-flow';
 import { settingsFields } from '../src/lib/server/data';
 import captchaReducer, { replaceCaptchaSettings } from '../src/store/slices/captchaSlice';
 
@@ -59,13 +59,24 @@ test('Counts 1–5 are run totals, split across stages with fair allowed-type se
     let value = seed + 1; const random = () => ((value = value * 16807 % 2147483647) - 1) / 2147483646;
     for (const count of [1, 2, 3, 4, 5]) for (const allowed of [['fin'] as const, ['date', 'number', 'text', 'birthdate'] as const]) {
       const plan = captchaPlan(true, count, [...allowed], random);
-      assert.equal(plan.length, count); assert.equal(plan[0].step, 1);
+      assert.equal(plan.length, count);
       assert.ok(plan.every(item => (allowed as readonly string[]).includes(item.type)));
-      if (count > 1) assert.equal(plan.at(-1)!.step, 2);
+      assert.equal(new Set(plan.map(captchaStage)).size, Math.min(count, 4));
+      assert.deepEqual(plan.map(captchaStage), [...plan.map(captchaStage)].sort((a, b) => SALES_CHECKPOINTS.indexOf(a) - SALES_CHECKPOINTS.indexOf(b)));
       if (count >= allowed.length) assert.equal(new Set(plan.slice(0, allowed.length).map(p => p.type)).size, allowed.length);
     }
   }
   assert.deepEqual(captchaPlan(false, 5, [...CAPTCHA_TYPES]), []);
+});
+test('A single CAPTCHA can occur on any of the four screens rather than always at the end', () => {
+  const stages = new Set<string>();
+  for (let seed = 1; seed <= 100; seed++) {
+    let value = seed * 1234567; const random = () => ((value = value * 16807 % 2147483647) - 1) / 2147483646;
+    const plan = captchaPlan(true, 1, ['number'], random); stages.add(captchaStage(plan[0]));
+    const sequence = new CaptchaSequence(plan);
+    for (const stage of SALES_CHECKPOINTS) assert.equal(sequence.open(stage), stage === captchaStage(plan[0]));
+  }
+  assert.deepEqual([...stages].sort(), [...SALES_CHECKPOINTS].sort());
 });
 test('Wrong answers, double callbacks, closing and returning never advance or erase progress/time', () => {
   let now = 0;
