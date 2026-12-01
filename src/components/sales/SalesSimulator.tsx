@@ -23,6 +23,8 @@ import PersonalInfoCaptcha from '@/components/PersonalInfoCaptcha';
 import SalesCompletion from './SalesCompletion';
 import SalesAddressFields from './SalesAddressFields';
 import { useStepCountdown } from './useStepCountdown';
+import { matchesTargetHome } from '@/lib/sales-target';
+import SalesElimination from './SalesElimination';
 import { SalesRecorder } from '@/lib/sales-recorder';
 import type { CaptchaCondition } from '@/lib/captcha-metrics';
 import type { SalesAction } from '@/lib/sales-telemetry';
@@ -67,6 +69,7 @@ export default function SalesSimulator() {
   const [incorrect, setIncorrect] = useState(0);
   const [logs, setLogs] = useState<{ type: string; duration: number }[]>([]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
+  const [eliminated, setEliminated] = useState(false);
   const stepCountdown = useStepCountdown(run && phase !== 'complete' ? phase : null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
@@ -93,12 +96,12 @@ export default function SalesSimulator() {
         try { storage = window.localStorage; tabId = sessionStorage.getItem('chapca_sales_tab') || tabId; sessionStorage.setItem('chapca_sales_tab', tabId); } catch {}
         void SalesRecorder.recover(user.uid, tabId, storage);
         clientRunId.current ??= crypto.randomUUID();
-        const { id } = await startSalesRun(clientRunId.current, plan);
+        const { id, targetHome } = await startSalesRun(clientRunId.current, plan);
         const recorder = new SalesRecorder(id, user.uid, tabId, storage);
         if (cancelled) { void recorder.finish('navigation').catch(() => {}); return; }
         recorderRef.current = recorder;
         dispatch(replaceCaptchaSettings(config));
-        setRun({ start: Date.now(), clock: new SalesClock(), settings: config, plan, sequence: new CaptchaSequence(plan), recorder });
+        setRun({ start: Date.now(), clock: new SalesClock(), settings: { ...config, targetHome: targetHome ?? null }, plan, sequence: new CaptchaSequence(plan), recorder });
       } catch (error) { if (!cancelled) setSettingsError(errorMessage(error)); }
     });
     return () => { cancelled = true; };
@@ -149,6 +152,7 @@ export default function SalesSimulator() {
   }, [address.projectId, loadBuilding, track]);
   function proceed(action: SalesCheckpoint) {
     if (!run) return;
+    if (action === 'search' && rejectWrongHome()) return;
     if (action === 'project') { track({ type: 'phase', phase: 'payment' }); setPhase('payment'); }
     else if (action === 'payment') { track({ type: 'phase', phase: 'method' }); setPhase('method'); }
     else if (action === 'method') { track({ type: 'phase', phase: 'search' }); run.clock.enter(2); setPhase('search'); }
@@ -156,6 +160,7 @@ export default function SalesSimulator() {
   }
   function gated(action: SalesCheckpoint) {
     if (!run || captchaOpen || busy.current) return;
+    if (action === 'search' && rejectWrongHome()) return;
     if (run.sequence.current && captchaStage(run.sequence.current) === action) {
       pendingAction.current = action;
       if (run.sequence.open(action)) { track({ type: 'captcha-open', index: run.sequence.progress }); setCaptchaOpen(true); }
@@ -187,6 +192,13 @@ export default function SalesSimulator() {
     setSaveState('saving');
     try { await run.recorder.flush(); setSaveState('saved'); setSaveError(''); }
     catch (error) { setSaveState('error'); setSaveError(errorMessage(error)); }
+  }
+  function rejectWrongHome() {
+    if (!run || !apartment || matchesTargetHome(address, run.settings.targetHome)) return false;
+    if (finished.current) return true;
+    finished.current = true; run.clock.finish(); run.recorder.rejectSearch();
+    setResult(null); setCaptchaOpen(false); setEliminated(true); setPhase('complete'); void persist();
+    return true;
   }
   function finish() {
     if (!stepCountdown.canAdvance() || !run || !result || !user || finished.current || run.sequence.progress !== run.plan.length) return;
@@ -232,8 +244,8 @@ export default function SalesSimulator() {
       <Image src="/mida-logo.svg" alt="MİDA" width={45} height={43} priority />
       <div className={styles.account}><span>{(userData?.name || user?.email || '').toLocaleUpperCase('az')}</span><button onClick={async () => { if (run) { try { await Promise.race([run.recorder.finish('logout'), new Promise(resolve => setTimeout(resolve, 1500))]); } catch {} } const response = await dispatch(logoutUser()); if (logoutUser.fulfilled.match(response)) router.push('/login'); }}>Çıxış et <LogOut size={13} /></button></div>
     </header>
-    {complete && saved ? <>
-      <div className={styles.saveNotice} role="status">{saveState === 'saving' ? 'Nəticə yadda saxlanılır…' : saveState === 'saved' ? 'Nəticə yadda saxlanıldı.' : <span role="alert">Nəticə saxlanılmadı: {saveError} <button disabled={saveState !== 'error'} onClick={() => void persist()}>Yenidən saxla</button></span>}</div>
+    {complete && (saved || eliminated) && <div className={styles.saveNotice} role="status">{saveState === 'saving' ? 'Nəticə yadda saxlanılır…' : saveState === 'saved' ? 'Nəticə yadda saxlanıldı.' : <span role="alert">Nəticə saxlanılmadı: {saveError} <button disabled={saveState !== 'error'} onClick={() => void persist()}>Yenidən saxla</button></span>}</div>}
+    {eliminated && run.settings.targetHome ? <SalesElimination target={run.settings.targetHome} searched={address} onRestart={() => window.location.reload()} /> : complete && saved ? <>
       <SalesCompletion simulationStartTime={run.start} simulationEndTime={saved.endTime.toMillis()} step1Duration={saved.step1Duration} step2Duration={saved.step2Duration} captchaTotalDuration={saved.captchaDuration} correctCaptchas={saved.correctCaptchas} incorrectCaptchas={saved.incorrectCaptchas} captchaLogs={logs} onRestart={() => window.location.reload()} />
     </> : <main className={styles.main}>
       <ol className={`${styles.steps} ${searching ? styles.searchSteps : ''}`} aria-label="Mənzil sifarişi mərhələləri">

@@ -2,6 +2,7 @@ import { addQuestionAttempt, validCondition, type CaptchaQuestion, type CaptchaC
 import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { captchaStage, SALES_CHECKPOINTS, type CaptchaChallenge } from './sales-flow';
 import { addressOptions, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment } from './sales-catalog';
+import { matchesTargetHome } from './sales-target';
 export const SALES_PHASES = SALES_CHECKPOINTS;
 export type SalesStage = typeof SALES_PHASES[number];
 export type SalesField = keyof SalesAddress | 'payment' | 'method';
@@ -18,20 +19,21 @@ export type SalesAction =
   | { type: 'visibility'; visible: boolean }
   | { type: 'finish'; reason: 'selected' | 'navigation' | 'logout' | 'recovered' };
 export type SalesEvent = SalesAction & { seq: number; atMs: number };
-export type RecordedSalesEvent = SalesEvent & { stage: SalesStage; captchaType?: CaptchaType; durationMs?: number; solveDurationMs?: number };
+export type RecordedSalesEvent = SalesEvent & { stage: SalesStage; captchaType?: CaptchaType; durationMs?: number; solveDurationMs?: number; eliminated?: boolean };
 export const MAX_SALES_MS = 12 * 60 * 60 * 1000;
 export interface SalesRuntime {
   atMs: number; nextSeq: number; phase: SalesStage; phaseMs: Record<SalesStage, number>;
   address: SalesAddress; payment: '' | 'own' | 'mortgage'; method: boolean; result: SalesApartment | null;
+  targetHome?: SalesAddress | null;
   searches: number; resets: number; backCount: number; selectionChanges: number; focusCount: number; catalogErrors: number;
   progress: number; captchaActive: boolean; captchaRetry: boolean; captchaMs: number; currentCaptchaMs: number; currentAttemptMs: number;
   correct: number; incorrect: number; captchaTypes: Partial<Record<CaptchaType, { correct: number; incorrect: number; solveMs: number }>>;
   metricsVersion?: number; captchaQuestions?: CaptchaQuestion[]; captchaCondition?: CaptchaCondition; captchaWallMs?: number; captchaFeedback?: boolean; visible?: boolean; interactionMs?: number;
-  ended: 'selected' | 'navigation' | 'logout' | 'recovered' | null;
+  ended: 'selected' | 'navigation' | 'logout' | 'recovered' | 'wrong-apartment' | null;
 }
 const fail = (message: string): never => { throw new Error(message); };
-export function initialSalesRuntime(): SalesRuntime {
-  return { atMs: 0, nextSeq: 0, phase: 'project', phaseMs: { project: 0, payment: 0, method: 0, search: 0 }, address: { ...emptyAddress }, payment: '', method: false, result: null,
+export function initialSalesRuntime(targetHome: SalesAddress | null = null): SalesRuntime {
+  return { atMs: 0, nextSeq: 0, phase: 'project', phaseMs: { project: 0, payment: 0, method: 0, search: 0 }, address: { ...emptyAddress }, payment: '', method: false, result: null, targetHome,
     searches: 0, resets: 0, backCount: 0, selectionChanges: 0, focusCount: 0, catalogErrors: 0, progress: 0, captchaActive: false, captchaRetry: false, captchaMs: 0, currentCaptchaMs: 0, currentAttemptMs: 0, correct: 0, incorrect: 0, captchaTypes: {}, metricsVersion: 2, captchaQuestions: [], captchaCondition: { variant: 'unknown' }, captchaWallMs: 0, captchaFeedback: false, visible: true, interactionMs: 0, ended: null };
 }
 export function validateSalesPlan(enabled: boolean, count: number, allowed: CaptchaType[], plan: CaptchaChallenge[]) {
@@ -93,7 +95,14 @@ export function applySalesEvents(previous: SalesRuntime, events: SalesEvent[], t
       }
       case 'focus': state.focusCount++; break;
       case 'search': {
-        if (state.phase !== 'search' || blocked || state.progress !== plan.length) fail('Arama henüz yapılamaz.');
+        if (state.phase !== 'search' || blocked) fail('Arama henüz yapılamaz.');
+        if (!matchesTargetHome(state.address, state.targetHome)) {
+          if (!resolveApartment(state.address)) fail('Daire katalogda bulunamadı.');
+          state.searches++; state.result = null; state.captchaFeedback = false; state.ended = 'wrong-apartment';
+          event.eliminated = true;
+          break;
+        }
+        if (state.progress !== plan.length) fail('Arama henüz yapılamaz.');
         state.captchaFeedback = false; state.searches++; state.result = resolveApartment(state.address);
         if (input.found && !state.result) fail('Daire katalogda bulunamadı.');
         if (!input.found) state.result = null;
@@ -142,7 +151,7 @@ export function salesSummary(state: SalesRuntime) {
     phaseDurations: Object.fromEntries(SALES_PHASES.map(phase => [phase, state.phaseMs[phase] / 1000])),
     metricsVersion: state.metricsVersion ?? 1, captchaQuestions: state.captchaQuestions ?? [], captchaWallDurationMs: state.captchaWallMs ?? null, interactionDurationMs: state.interactionMs ?? null,
     captchaDuration: state.captchaMs / 1000, correctCaptchas: state.correct, incorrectCaptchas: state.incorrect, captchaTypes: state.captchaTypes,
-    project: projectFor(state.address.projectId)?.name ?? '', address: state.address, paymentMethod: state.payment, phase: state.phase,
+    project: projectFor(state.address.projectId)?.name ?? '', address: state.address, targetHome: state.targetHome ?? null, paymentMethod: state.payment, phase: state.phase,
     selection: state.result ? { ...state.result, paymentMethod: state.payment, method: 'address', catalogVersion: salesCatalog.version } : null,
     searches: state.searches, resets: state.resets, backCount: state.backCount, selectionChanges: state.selectionChanges, focusCount: state.focusCount, catalogErrors: state.catalogErrors, eventCount: state.nextSeq,
     status: state.ended === 'selected' ? 'completed' : state.ended ? 'aborted' : 'playing', endReason: state.ended };

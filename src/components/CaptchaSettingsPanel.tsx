@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { replaceCaptchaSettings } from '@/store/slices/captchaSlice';
 import { captchaSettingsErrors, defaultCaptchaSettings, normalizeCaptchaSettings, resolveCaptchaSettings, type CaptchaState, type CaptchaType } from '@/lib/captcha-config';
 import { getUserCaptchaSettings, saveUserCaptchaSettings } from '@/lib/captchaSettings';
+import TargetHomeSettings from './sales/TargetHomeSettings';
 export interface SettingsStatus { blocked: boolean; reason: string }
 export default function CaptchaSettingsPanel({ onStatusChange }: { onStatusChange?: (status: SettingsStatus) => void }) {
   const user = useAppSelector(state => state.auth.user);
@@ -128,7 +129,7 @@ function SettingsForm({ uid, onStatusChange }: { uid: string; onStatusChange?: (
               <Layers size={18} className="text-[#00965e]" />
               <h3 className="text-[15px] font-bold text-gray-700 uppercase tracking-wider">Sequential Sayı</h3>
             </div>
-            <p className="text-xs text-gray-400 leading-relaxed">Tur boyunca həll ediləcək ümumi CAPTCHA sayını seçin. 2–5 olduqda seçim və axtarış mərhələlərinə bölünür; 1 olduqda seçimdə göstərilir.</p>
+            <p className="text-xs text-gray-400 leading-relaxed">Tur boyunca həll ediləcək ümumi CAPTCHA sayını seçin. Yoxlamalar layihə, ödəniş, seçim üsulu və axtarış ekranlarına təsadüfi bölünür.</p>
             <div className="flex items-center gap-4 pt-2">
               <input
                 type="range"
@@ -211,6 +212,7 @@ function SettingsForm({ uid, onStatusChange }: { uid: string; onStatusChange?: (
             </div>
           </div>
         </fieldset>
+        <TargetHomeSettings value={draft.targetHome} disabled={isLoadingSettings || isSaving || !!loadError} onChange={targetHome => edit({ targetHome })} />
       </div>
 
       {/* Footer Save Button */}

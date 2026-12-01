@@ -41,6 +41,11 @@ export class SalesRecorder {
     this.persist();
   }
   record(action: SalesAction) { this.append(action, Math.max(this.outbox.atMs, Math.min(MAX_SALES_MS, this.now() - this.outbox.start))); }
+  rejectSearch() {
+    this.record({ type: 'search', found: true });
+    this.outbox.finished = true;
+    this.persist();
+  }
   finish(reason: 'selected' | 'navigation' | 'logout') { this.record({ type: 'finish', reason }); return this.flush(); }
   flush() {
     const atMs = this.outbox.finished ? this.outbox.atMs : Math.max(this.outbox.atMs, Math.min(MAX_SALES_MS, this.now() - this.outbox.start));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertSameOrigin, emailAddress, hashPassword, passwordInput, readBody, verifyPassword } from '../src/lib/server/security';
 import { sessionFields, settingsFields } from '../src/lib/server/data';
+import { defaultCaptchaSettings } from '../src/lib/captcha-config';
 
 test('salted password hashes reject wrong passwords and plaintext records', async () => {
   const one = await hashPassword('test-password-123');
@@ -31,4 +32,13 @@ test('session validation bounds metrics and only returns allowed fields', () => 
   assert.equal(saved.userId, undefined);
   assert.equal(saved.status, undefined);
   assert.throws(() => settingsFields({ allowedTypes: ['unknown'] }));
+});
+test('Target addresses save canonical real catalogue units and validate even when CAPTCHA is disabled', () => {
+  const config = { ...defaultCaptchaSettings(), enabled: false };
+  const targetHome = { projectId: '300019', building: '022', entrance: '037', floor: '03', apartment: '03' };
+  const saved = settingsFields({ ...config, targetHome, userId: 'forged-owner' });
+  assert.deepEqual(saved.targetHome, { projectId: '300019', building: '22', entrance: '37', floor: '3', apartment: '3' });
+  assert.equal('userId' in saved, false);
+  for (const target of [{ ...targetHome, apartment: '9' }, { ...targetHome, floor: '' }, { ...targetHome, building: '22x' }, { ...targetHome, projectId: 'fake' }]) assert.throws(() => settingsFields({ ...config, targetHome: target }));
+  assert.equal(settingsFields({ ...config, targetHome: null }).targetHome, null);
 });

@@ -4,7 +4,7 @@ import type { RecordedSalesEvent, SalesStage } from './sales-telemetry';
 import type { CaptchaChallenge } from './sales-flow';
 import type { CaptchaType } from './captcha-config';
 export type { SalesOverview } from './sales-analytics';
-import type { SalesApartment } from './sales-catalog';
+import type { SalesAddress, SalesApartment } from './sales-catalog';
 import { Timestamp } from 'firebase/firestore';
 import { api, errorMessage, type PageCursor } from './api-client';
 
@@ -21,6 +21,7 @@ export interface SalesSession {
     correctCaptchas: number;
     incorrectCaptchas: number;
     project: string;
+    targetHome?: SalesAddress | null;
     selection?: SalesApartment & { paymentMethod: 'own' | 'mortgage'; method: 'address'; catalogVersion: string };
     createdAt: Timestamp;
     schemaVersion?: number; status?: 'playing' | 'completed' | 'aborted'; endReason?: string | null; updatedAt?: Timestamp;
@@ -45,6 +46,6 @@ export async function getUserSalesSessions(email: string, pageSize = 10, lastDoc
   } catch (error) { return { sessions: [], lastDoc: null, error: errorMessage(error) }; }
 }
 
-export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2 }); }
+export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string; targetHome: SalesAddress | null }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2 }); }
 export function getSalesOverview(email: string) { return api<SalesOverview>(`sales/overview?${new URLSearchParams({ email })}`); }
 export function getSalesEvents(id: string, cursor: string | null = null) { return api<{ events: RecordedSalesEvent[]; cursor: string | null; legacy: boolean }>(`sales/runs/${id}/events${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`); }

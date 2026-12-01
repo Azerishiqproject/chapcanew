@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { applySalesEvents, initialSalesRuntime, salesSummary, validateSalesPlan, type SalesAction } from '../src/lib/sales-telemetry';
 import { summarizeSalesSessions } from '../src/lib/sales-analytics';
 import { SalesRecorder, type SalesBatch } from '../src/lib/sales-recorder';
+import { matchesTargetHome } from '../src/lib/sales-target';
 test('Sales events reconstruct selections, back/reset/search actions and every phase duration', () => {
   const events = numbered(salesActions());
   const first = applySalesEvents(initialSalesRuntime(), events.slice(0, 12), 9000, []);
@@ -24,6 +25,29 @@ test('Telemetry rejects impossible transitions, malformed order, nonexistent uni
   const early = salesActions().slice(0, 11); early.push([8500, { type: 'finish', reason: 'selected' }]);
   assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered(early), 8500, []));
   assert.throws(() => validateSalesPlan(true, 3, ['number'], [{ type: 'number', step: 1 }]));
+});
+test('A wrong target search ends the run immediately, cannot continue and stays out of successful averages', () => {
+  const actual = { projectId: '300016', building: '2', entrance: '307', floor: '5', apartment: '3' };
+  const target = { ...actual, apartment: '2' };
+  const plan: CaptchaChallenge[] = [{ type: 'number', step: 2, stage: 'search' }];
+  const actions = numbered(salesActions().slice(0, 12));
+  const failed = applySalesEvents(initialSalesRuntime(target), actions, 9000, plan);
+  const summary = salesSummary(failed.state);
+  assert.equal(summary.status, 'aborted'); assert.equal(summary.endReason, 'wrong-apartment');
+  assert.equal(summary.selection, null); assert.equal(summary.searches, 1);
+  assert.deepEqual(summary.address, actual); assert.deepEqual(summary.targetHome, target);
+  assert.equal(failed.events.at(-1)?.eliminated, true);
+  for (const action of [{ type: 'reset' }, { type: 'finish', reason: 'selected' }] as SalesAction[]) {
+    assert.throws(() => applySalesEvents(failed.state, [{ ...action, seq: actions.length, atMs: 9001 }], 9001, plan));
+  }
+  assert.throws(() => applySalesEvents(initialSalesRuntime(actual), actions, 9000, plan), 'A correct search still requires its CAPTCHA');
+  const correct = salesSummary(applySalesEvents(initialSalesRuntime(actual), numbered(salesActions()), 18000, []).state);
+  assert.equal(correct.status, 'completed'); assert.equal(correct.endReason, 'selected');
+  const overview = summarizeSalesSessions([summary, correct]);
+  assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 18000);
+  for (const field of ['projectId', 'building', 'entrance', 'floor', 'apartment'] as const) assert.equal(matchesTargetHome(actual, { ...actual, [field]: '999' }), false);
+  assert.equal(matchesTargetHome(actual, { ...actual, building: '002', apartment: '03' }), true);
+  assert.equal(matchesTargetHome(actual, null), true);
 });
 test('Random screen checkpoints validate, cannot be skipped, and record the correct stage throughout complete flows', () => {
   const seen = new Set<string>();
@@ -93,4 +117,16 @@ test('Recorder partitions more than 50 actions and prevents duplicate finish eve
   await recorder.finish('navigation'); await recorder.finish('navigation');
   assert.deepEqual(batches.map(b => b.events.length), [50, 50, 22]); assert.deepEqual(batches.map(b => b.batchIndex), [0, 1, 2]);
   assert.equal(batches.flatMap(b => b.events).filter(e => e.type === 'finish').length, 1); assert.equal(storage.length, 0);
+});
+test('Rejected searches seal the recorder at the search time and recover without appending navigation events', async () => {
+  let now = 1000, fail = true; const storage = new MemoryStorage(), batches: SalesBatch[] = [];
+  const send = async (_path: string, body: SalesBatch) => { batches.push(structuredClone(body)); if (fail) throw new Error('offline'); };
+  const recorder = new SalesRecorder('e'.repeat(64), 'owner', 'tab', storage, send, () => now);
+  now = 2000; recorder.rejectSearch(); now = 7000;
+  recorder.record({ type: 'reset' });
+  await assert.rejects(recorder.finish('navigation'));
+  assert.equal(batches[0].throughMs, 1000);
+  assert.deepEqual(batches[0].events.map(event => event.type), ['search']);
+  fail = false; await SalesRecorder.recover('owner', 'tab', storage, send);
+  assert.deepEqual(batches[1], batches[0]); assert.equal(storage.length, 0);
 });

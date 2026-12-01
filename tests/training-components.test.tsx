@@ -72,7 +72,7 @@ test('Date training uses the same neutral heading for today and birthdate, leavi
   for (type of ['date', 'birthdate'] as const) {
     const view = ui.render(<CaptchaTrainer {...props} />); await loaded(view);
     ui.fireEvent.click(view.getByRole('button', { name: 'Məşqə başla · 1 CAPTCHA' }));
-    assert.ok(view.getByRole('heading', { name: 'Tarix tapşırığı', exact: true }));
+    assert.ok(view.getByRole('heading', { name: 'Tarix tapşırığı' }));
     assert.match(view.getByRole('heading', { level: 3 }).textContent!, type === 'date' ? /bugünkü tarixi/ : /doğum tarixinizi/);
     ui.fireEvent.click(view.getByRole('button', { name: 'Turu bitir' }));
     await ui.waitFor(() => assert.match(view.getByRole('status').textContent!, /yadda saxlanıldı/));

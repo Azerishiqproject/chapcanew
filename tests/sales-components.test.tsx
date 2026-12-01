@@ -6,9 +6,20 @@ import SalesAnalyticsPanel from '../src/components/SalesAnalyticsPanel';
 import { addressOptions, changeAddress, emptyAddress, salesCatalog, type SalesAddress } from '../src/lib/sales-catalog';
 import { summarizeSalesSessions } from '../src/lib/sales-analytics';
 import { useStepCountdown } from '../src/components/sales/useStepCountdown';
+import SalesElimination from '../src/components/sales/SalesElimination';
 let ui: typeof import('@testing-library/react');
 before(async () => { const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost' }); Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, MutationObserver: dom.window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true }); Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true }); ui = await import('@testing-library/react'); });
 afterEach(() => ui.cleanup());
+test('A rejected home shows the elimination reason and both addresses with only a new-run action', () => {
+  const target = { projectId: '300019', building: '22', entrance: '37', floor: '3', apartment: '3' };
+  let restarted = 0;
+  const view = ui.render(<SalesElimination target={target} searched={{ ...target, apartment: '2' }} onRestart={() => { restarted++; }} />);
+  assert.ok(view.getByRole('heading', { name: 'Yanlış mənzil axtardınız' }));
+  assert.match(view.getByRole('alert').textContent!, /Yarışdan kənarlaşdırıldınız/);
+  assert.ok(view.getByText(/Mənzil 2$/)); assert.ok(view.getByText(/Mənzil 3$/));
+  assert.equal(view.queryByRole('button', { name: /Növbəti|Axtar/ }), null);
+  ui.fireEvent.click(view.getByRole('button', { name: 'Yeni məşqə başla' })); assert.equal(restarted, 1);
+});
 test('Forward counts five seconds from each step entry, keeps running through selections and restarts on return', context => {
   context.mock.timers.enable({ apis: ['setInterval'] });
   let now = 0, advances = 0; context.mock.method(performance, 'now', () => now);

@@ -1,3 +1,5 @@
+import type { SalesAddress } from './sales-catalog';
+import { normalizeTargetHome, targetHomeErrors } from './sales-target';
 export const CAPTCHA_TYPES = ['date', 'number', 'text', 'birthdate', 'fin', 'religion', 'favoriteCar', 'puzzle'] as const;
 export type CaptchaType = typeof CAPTCHA_TYPES[number];
 export interface CaptchaState {
@@ -6,6 +8,7 @@ export interface CaptchaState {
   enabled: boolean;
   dateConfig: { todayDate: string; birthDate: string };
   personalConfig: { fin: string; religion: string; favoriteCar: string };
+  targetHome?: SalesAddress | null;
 }
 export function dateText(date = new Date()) { return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`; }
 export function canonicalDate(value: string): string | null {
@@ -26,7 +29,7 @@ export function matchesAnswer(type: CaptchaType, value: string, expected: string
   return value.trim().length > 0 && normalizeAnswer(value) === normalizeAnswer(expected);
 }
 export function defaultCaptchaSettings(now = new Date()): CaptchaState {
-  return { enabled: true, requiredCount: 1, allowedTypes: ['date', 'number', 'text', 'birthdate'], dateConfig: { todayDate: dateText(now), birthDate: '25/08/1990' }, personalConfig: { fin: '69SZNKO', religion: 'İslam', favoriteCar: 'Mercedes' } };
+  return { enabled: true, requiredCount: 1, allowedTypes: ['date', 'number', 'text', 'birthdate'], dateConfig: { todayDate: dateText(now), birthDate: '25/08/1990' }, personalConfig: { fin: '69SZNKO', religion: 'İslam', favoriteCar: 'Mercedes' }, targetHome: null };
 }
 /** A fresh default per load; missing user settings never inherit another user's Redux state. */
 export function resolveCaptchaSettings(settings?: Partial<CaptchaState> | null, now = new Date()): CaptchaState {
@@ -35,16 +38,17 @@ export function resolveCaptchaSettings(settings?: Partial<CaptchaState> | null, 
     allowedTypes: [...new Set(settings?.allowedTypes ?? defaults.allowedTypes)],
     dateConfig: { todayDate: settings?.dateConfig?.todayDate ?? defaults.dateConfig.todayDate, birthDate: settings?.dateConfig?.birthDate ?? defaults.dateConfig.birthDate },
     personalConfig: { fin: settings?.personalConfig?.fin ?? defaults.personalConfig.fin, religion: settings?.personalConfig?.religion ?? defaults.personalConfig.religion, favoriteCar: settings?.personalConfig?.favoriteCar ?? defaults.personalConfig.favoriteCar },
+    targetHome: normalizeTargetHome(settings?.targetHome),
   };
 }
 export function normalizeCaptchaSettings(settings: CaptchaState): CaptchaState {
-  return { ...settings, allowedTypes: [...new Set(settings.allowedTypes)],
+  return { ...settings, targetHome: normalizeTargetHome(settings.targetHome), allowedTypes: [...new Set(settings.allowedTypes)],
     dateConfig: { todayDate: canonicalDate(settings.dateConfig.todayDate) ?? settings.dateConfig.todayDate.trim(), birthDate: canonicalDate(settings.dateConfig.birthDate) ?? settings.dateConfig.birthDate.trim() },
     personalConfig: { fin: settings.personalConfig.fin.trim().toUpperCase(), religion: settings.personalConfig.religion.trim().replace(/\s+/g, ' '), favoriteCar: settings.personalConfig.favoriteCar.trim().replace(/\s+/g, ' ') },
   };
 }
 export function captchaSettingsErrors(settings: CaptchaState): string[] {
-  const errors: string[] = [];
+  const errors: string[] = targetHomeErrors(settings.targetHome);
   if (typeof settings.enabled !== 'boolean' || settings.allowedTypes.some(type => !CAPTCHA_TYPES.includes(type))) errors.push('CAPTCHA ayarları düzgün deyil.');
   if (!Number.isInteger(settings.requiredCount) || settings.requiredCount < 1 || settings.requiredCount > 5) errors.push('CAPTCHA sayı 1–5 arasında tam ədəd olmalıdır.');
   if (settings.personalConfig.fin.length > 7 || settings.personalConfig.religion.length > 40 || settings.personalConfig.favoriteCar.length > 40) errors.push('Şəxsi cavablar icazə verilən uzunluğu aşır.');

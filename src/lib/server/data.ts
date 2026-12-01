@@ -101,10 +101,12 @@ export function settingsFields(input: Record<string, unknown>) {
     throw new ApiError(400, 'Geçersiz CAPTCHA ayarları.');
   }
   const date = record(input.dateConfig), personal = record(input.personalConfig);
+  const target = input.targetHome == null ? null : record(input.targetHome);
   const settings = normalizeCaptchaSettings({
     allowedTypes: input.allowedTypes as CaptchaState['allowedTypes'], requiredCount: input.requiredCount as number, enabled: input.enabled,
     dateConfig: { todayDate: text(date.todayDate, 20, 0), birthDate: text(date.birthDate, 20, 0) },
     personalConfig: { fin: text(personal.fin, 100, 0), religion: text(personal.religion, 200, 0), favoriteCar: text(personal.favoriteCar, 200, 0) },
+    targetHome: target ? { projectId: text(target.projectId, 30, 0), building: text(target.building, 8, 0), entrance: text(target.entrance, 8, 0), floor: text(target.floor, 8, 0), apartment: text(target.apartment, 8, 0) } : null,
   });
   const errors = captchaSettingsErrors(settings);
   if (errors.length) throw new ApiError(400, errors.join(' '));

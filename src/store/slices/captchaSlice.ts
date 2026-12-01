@@ -32,6 +32,7 @@ const captchaSlice = createSlice({
             if (settings.dateConfig) state.dateConfig = { ...state.dateConfig, ...settings.dateConfig };
             if (settings.personalConfig) state.personalConfig = { ...state.personalConfig, ...settings.personalConfig };
             if (settings.enabled !== undefined) state.enabled = settings.enabled;
+            if (settings.targetHome !== undefined) state.targetHome = settings.targetHome;
         },
     },
     extraReducers: builder => {

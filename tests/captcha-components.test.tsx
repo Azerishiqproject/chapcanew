@@ -129,6 +129,7 @@ test('Late settings for a previous account cannot overwrite new-user defaults', 
   let previousResponse!: (response: Response) => void;
   context.mock.method(globalThis, 'fetch', async (input: string) => input.includes('user-a') ? new Promise<Response>(resolve => { previousResponse = resolve; }) : Response.json({ settings: null }));
   const store = settingsStore('user-a'), stale = defaultCaptchaSettings(); stale.enabled = false; stale.requiredCount = 5; stale.allowedTypes = ['fin'];
+  stale.targetHome = { projectId: '300019', building: '22', entrance: '37', floor: '3', apartment: '3' };
   store.dispatch(replaceCaptchaSettings(stale));
   const view = ui.render(<Provider store={store}><CaptchaSettingsPanel /></Provider>);
   ui.act(() => store.dispatch({ type: 'auth/login/fulfilled', payload: { uid: 'user-b', email: 'user-b@example.com', name: 'B', status: 'user' } }));
@@ -137,6 +138,33 @@ test('Late settings for a previous account cannot overwrite new-user defaults', 
   assert.equal((view.getByRole('switch') as HTMLInputElement).checked, true);
   assert.equal((view.getByRole('slider') as HTMLInputElement).value, '1');
   assert.equal(store.getState().captcha.enabled, true); assert.deepEqual(store.getState().captcha.allowedTypes, ['date', 'number', 'text', 'birthdate']);
+  assert.equal((view.getByRole('checkbox', { name: 'Hədəf mənzil yoxlaması' }) as HTMLInputElement).checked, false);
+  assert.equal(store.getState().captcha.targetHome, null);
+});
+test('Target inputs persist per user, reject incomplete addresses and remain usable with CAPTCHA disabled', async context => {
+  let saved = { ...defaultCaptchaSettings(), enabled: false }; const writes: typeof saved[] = [];
+  context.mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+    if (init?.method === 'PUT') { saved = JSON.parse(init.body as string); writes.push(saved); return Response.json({ ok: true }); }
+    return Response.json({ settings: saved });
+  });
+  const store = settingsStore(), statuses: boolean[] = [];
+  let view = ui.render(<Provider store={store}><CaptchaSettingsPanel onStatusChange={s => statuses.push(s.blocked)} /></Provider>);
+  await ui.waitFor(() => assert.equal((view.getByRole('button', { name: 'Yadda saxla' }) as HTMLButtonElement).disabled, false));
+  ui.fireEvent.click(view.getByRole('checkbox', { name: 'Hədəf mənzil yoxlaması' }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Yadda saxla' }));
+  assert.match(view.getByRole('alert').textContent!, /tam daxil edin/); assert.equal(writes.length, 0);
+  for (const [name, value] of [['bina', '022'], ['giriş', '037'], ['mərtəbə', '03'], ['mənzil', '03']]) {
+    const input = view.getByRole('textbox', { name: `Hədəf ${name} nömrəsi` });
+    assert.equal(input.matches(':disabled'), false); ui.fireEvent.change(input, { target: { value } });
+  }
+  assert.equal(statuses.at(-1), true);
+  ui.fireEvent.click(view.getByRole('button', { name: 'Yadda saxla' }));
+  await ui.waitFor(() => assert.equal(statuses.at(-1), false));
+  assert.deepEqual(saved.targetHome, { projectId: '300019', building: '22', entrance: '37', floor: '3', apartment: '3' });
+  view.unmount();
+  view = ui.render(<Provider store={store}><CaptchaSettingsPanel /></Provider>);
+  await ui.waitFor(() => assert.equal((view.getByRole('textbox', { name: 'Hədəf mənzil nömrəsi' }) as HTMLInputElement).value, '3'));
+  assert.equal((view.getByRole('checkbox', { name: 'Hədəf mənzil yoxlaması' }) as HTMLInputElement).checked, true);
 });
 
 for (const [random, fixed] of [[.25, 'day'], [.5, 'month'], [.75, 'year']] as const) for (const [label, Component] of [['date', DateCaptcha], ['birthdate', BirthDateCaptcha]] as const) {
