@@ -22,6 +22,7 @@ import PuzzleCaptcha from '@/components/PuzzleCaptcha';
 import PersonalInfoCaptcha from '@/components/PersonalInfoCaptcha';
 import SalesCompletion from './SalesCompletion';
 import SalesAddressFields from './SalesAddressFields';
+import { useStepCountdown } from './useStepCountdown';
 import { SalesRecorder } from '@/lib/sales-recorder';
 import type { CaptchaCondition } from '@/lib/captcha-metrics';
 import type { SalesAction } from '@/lib/sales-telemetry';
@@ -66,6 +67,7 @@ export default function SalesSimulator() {
   const [incorrect, setIncorrect] = useState(0);
   const [logs, setLogs] = useState<{ type: string; duration: number }[]>([]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
+  const stepCountdown = useStepCountdown(run && phase !== 'complete' ? phase : null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
   const busy = useRef(false), finished = useRef(false);
@@ -186,7 +188,7 @@ export default function SalesSimulator() {
     catch (error) { setSaveState('error'); setSaveError(errorMessage(error)); }
   }
   function finish() {
-    if (!run || !result || !user || finished.current || run.sequence.progress !== run.plan.length) return;
+    if (!stepCountdown.canAdvance() || !run || !result || !user || finished.current || run.sequence.progress !== run.plan.length) return;
     finished.current = true;
     const end = Date.now(), durations = run.clock.finish();
     const session: SavedSession = {
@@ -204,6 +206,7 @@ export default function SalesSimulator() {
     else { track({ type: 'phase', phase: 'method' }); run?.clock.enter(1); setPhase('method'); setResult(null); }
   }
   function next() {
+    if (!stepCountdown.canAdvance()) return;
     if (phase === 'project' && project) { track({ type: 'phase', phase: 'payment' }); setPhase('payment'); }
     else if (phase === 'payment' && payment) { track({ type: 'phase', phase: 'method' }); setPhase('method'); }
     else if (phase === 'method' && method) gated('method');
@@ -222,7 +225,7 @@ export default function SalesSimulator() {
   }
   if (!run) return <div className={styles.loading}>{settingsError ? <div role="alert">{settingsError}<a href="/demo">CAPTCHA ayarlarına qayıt</a><button onClick={() => window.location.reload()}>Yenidən yoxla</button></div> : 'Yüklənir...'}</div>;
   const searching = phase === 'search', complete = phase === 'complete';
-  const nextDisabled = phase === 'project' ? !project : phase === 'payment' ? !payment : phase === 'method' ? !method : !result;
+  const nextDisabled = stepCountdown.seconds > 0 || (phase === 'project' ? !project : phase === 'payment' ? !payment : phase === 'method' ? !method : !result);
   return <div className={styles.page} data-view={phase}>
     <header className={styles.header}>
       <Image src="/mida-logo.svg" alt="MİDA" width={45} height={43} priority />
@@ -257,13 +260,13 @@ export default function SalesSimulator() {
           {catalogError && <p className={styles.catalogNotice} role="alert">{catalogError} <button onClick={() => void loadBuilding(address.projectId, address.building)}>Yenidən yoxla</button></p>}
         </aside>
         <section className={styles.results} aria-label="Axtarış nəticəsi" aria-live="polite">
-          {result ? <table><thead><tr><th>Giriş</th><th>Mərtəbə</th><th>Otaq sayı</th><th>Sahə, m<sup>2</sup></th><th>Qiymət, AZN</th><th>Status</th></tr></thead><tbody><tr tabIndex={0} role="button" aria-label="Mənzili seç və turu bitir" onClick={finish} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); finish(); } }}><td>{result.entrance}</td><td>{result.floor} / {result.floorCount}</td><td>{result.rooms}</td><td>{result.internalArea.toFixed(2)} - {result.externalArea.toFixed(2)}</td><td>{apartmentPrice(result.price)}</td><td><button onClick={event => { event.stopPropagation(); finish(); }}><span>◆</span> Satışdadır</button></td></tr></tbody></table> : <div className={styles.emptySearch}>
+          {result ? <table><thead><tr><th>Giriş</th><th>Mərtəbə</th><th>Otaq sayı</th><th>Sahə, m<sup>2</sup></th><th>Qiymət, AZN</th><th>Status</th></tr></thead><tbody><tr tabIndex={stepCountdown.seconds > 0 ? -1 : 0} role="button" aria-disabled={stepCountdown.seconds > 0} aria-label="Mənzili seç və turu bitir" onClick={finish} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); finish(); } }}><td>{result.entrance}</td><td>{result.floor} / {result.floorCount}</td><td>{result.rooms}</td><td>{result.internalArea.toFixed(2)} - {result.externalArea.toFixed(2)}</td><td>{apartmentPrice(result.price)}</td><td><button disabled={stepCountdown.seconds > 0} onClick={event => { event.stopPropagation(); finish(); }}><span>◆</span> Satışdadır</button></td></tr></tbody></table> : <div className={styles.emptySearch}>
             <svg width="130" height="91" viewBox="0 0 180 125" aria-hidden="true"><rect x="16" y="19" width="148" height="25" rx="13" fill="#f7f5fa" /><circle cx="30" cy="32" r="3" fill="none" stroke="#aaa" strokeWidth="1.5" /><path d="m32 34 3 3" stroke="#aaa" /><rect x="149" y="28" width="4" height="7" rx="2" fill="#999" /><path d="M147 33q0 7 8 0m-4 4v3" stroke="#999" fill="none" /><path d="m107 77 30 30" stroke="#333" strokeWidth="12" strokeLinecap="round" /><path d="m103 72 10 10" stroke="#aaa" strokeWidth="11" /><circle cx="86" cy="53" r="30" fill="#359f75" stroke="#c6e5e7" strokeWidth="4" /><path d="M72 36q-12 10-10 21" stroke="#9ff1c4" strokeWidth="7" strokeLinecap="round" fill="none" /></svg>
             <p>Ünvan üzrə axtarış edin.</p>
           </div>}
         </section>
       </div>}
-      <div className={styles.navigation}><button className={styles.previous} onClick={back}><ChevronLeft size={15} />Əvvəlki</button>{(!searching || result) && <button className={styles.next} disabled={nextDisabled} onClick={next}>Növbəti<ChevronRight size={17} /></button>}</div>
+      <div className={styles.navigation}><button className={styles.previous} onClick={back}><ChevronLeft size={15} />Əvvəlki</button><button className={styles.next} disabled={nextDisabled} onClick={next}>Növbəti{stepCountdown.seconds > 0 && ` (${stepCountdown.seconds})`}<ChevronRight size={17} /></button></div>
     </main>}
     {syncError && phase !== 'complete' && <div className={styles.syncNotice} role="status">{syncError} <button onClick={() => void flush()}>Yenidən saxla</button></div>}
     {phase === 'method' && <footer className={styles.footer}>{new Date().getFullYear()} © MİDA</footer>}

@@ -63,6 +63,22 @@ test('Personal training completes once, strips answers and retries the immutable
   await ui.waitFor(() => assert.match(view.getByRole('status').textContent!, /yadda saxlanıldı/));
   assert.deepEqual(writes[1], writes[0]); assert.equal(localStorage.length, 0);
 });
+test('Date training uses the same neutral heading for today and birthdate, leaving the question to identify the target', async context => {
+  let type: 'date' | 'birthdate' = 'date';
+  context.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ id: 'saved' });
+    return Response.json({ settings: { ...defaultCaptchaSettings(), allowedTypes: [type] } });
+  });
+  for (type of ['date', 'birthdate'] as const) {
+    const view = ui.render(<CaptchaTrainer {...props} />); await loaded(view);
+    ui.fireEvent.click(view.getByRole('button', { name: 'Məşqə başla · 1 CAPTCHA' }));
+    assert.ok(view.getByRole('heading', { name: 'Tarix tapşırığı', exact: true }));
+    assert.match(view.getByRole('heading', { level: 3 }).textContent!, type === 'date' ? /bugünkü tarixi/ : /doğum tarixinizi/);
+    ui.fireEvent.click(view.getByRole('button', { name: 'Turu bitir' }));
+    await ui.waitFor(() => assert.match(view.getByRole('status').textContent!, /yadda saxlanıldı/));
+    view.unmount();
+  }
+});
 test('Pending outbox is scoped to account and run and survives strict-mode remount without duplicate or cross-user submissions', async context => {
   let at = 100; const tracker = new ChapcaTracker(['number'], 'sequential', () => at, 'training-recovery-0001');
   tracker.ready(0, { variant: 'standard', inputLength: 6 }); at = 200; tracker.answer(0, true);

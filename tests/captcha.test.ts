@@ -1,5 +1,6 @@
 import { createDateChallenge, dateEntryParts, dateInputLength, enteredDate, DATE_PARTS } from '../src/lib/date-challenge';
-import { createPuzzleChallenge, PUZZLE, PUZZLE_IMAGES, puzzleMatches, puzzlePosition } from '../src/lib/puzzle-challenge';
+import { createPuzzleChallenge, PUZZLE, PUZZLE_IMAGES, PUZZLE_MOTIONS, puzzleMatches, puzzlePoint, puzzlePosition } from '../src/lib/puzzle-challenge';
+import { DATE_PROMPTS, datePrompt, pickDatePrompt } from '../src/lib/date-prompts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -104,6 +105,41 @@ test('Puzzle geometry clamps movement and uses the same tolerance at different s
   }
   assert.equal(puzzlePosition(0, -100, 300), 0); assert.equal(puzzlePosition(0, 500, 300), PUZZLE.travel);
   assert.equal(puzzlePosition(5, 100, 0), 5); assert.equal(puzzleMatches({ x: 120, y: 60 }, NaN), false);
+});
+test('Twenty shared prompt openings require reading the requested date and do not repeat on retry', () => {
+  assert.equal(DATE_PROMPTS.length, 20);
+  for (const mode of ['date', 'birthdate'] as const) {
+    const prompts = DATE_PROMPTS.map((_, i) => datePrompt(mode, i));
+    assert.equal(new Set(prompts).size, 20);
+    for (let i = 0; i < 20; i++) {
+      assert.equal(pickDatePrompt(undefined, () => (i + .5) / 20), i);
+      assert.match(prompts[i], mode === 'date' ? /bugünkü tarixi/ : /doğum tarixinizi/);
+      assert.equal(prompts[i].split(' ')[0], datePrompt(mode === 'date' ? 'birthdate' : 'date', i).split(' ')[0]);
+      assert.match(datePrompt('date', i, true), /ayarlarda saxladığınız tarixi/);
+      for (let j = 0; j < 19; j++) assert.notEqual(pickDatePrompt(i, () => (j + .5) / 19), i);
+    }
+  }
+});
+test('Four curved puzzle paths stay inside the image, meet the gap and remain stable while dragging', () => {
+  const paths = new Set<string>();
+  for (const [i, motion] of PUZZLE_MOTIONS.entries()) {
+    const generated = createPuzzleChallenge(() => (i + .5) / PUZZLE_MOTIONS.length);
+    assert.equal(generated.motion, motion);
+    assert.notEqual(createPuzzleChallenge(() => 0, generated.image, motion).motion, motion);
+    const challenge = { x: 210, y: 70, image: generated.image, motion };
+    const position = challenge.x - PUZZLE.startX;
+    const quarter = puzzlePoint(challenge, position / 4);
+    assert.notEqual(quarter.y, challenge.y); paths.add(quarter.y.toFixed(5));
+    assert.deepEqual(puzzlePoint(challenge, position / 4), quarter);
+    assert.ok(puzzleMatches(challenge, position));
+    assert.ok(Math.abs(puzzlePoint(challenge, position).y - challenge.y) < 1e-8);
+    for (const y of [48, 117]) for (let p = 0; p <= PUZZLE.travel; p++) {
+      const point = puzzlePoint({ ...challenge, y }, p);
+      assert.ok(point.x >= 0 && point.x + PUZZLE.size <= PUZZLE.width);
+      assert.ok(point.y >= 0 && point.y + PUZZLE.size <= PUZZLE.height);
+    }
+  }
+  assert.equal(paths.size, 4);
 });
 
 test('All twenty distinct local puzzle images are selectable and retries skip the previous image', () => {

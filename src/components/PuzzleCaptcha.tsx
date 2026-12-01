@@ -2,7 +2,7 @@
 import type { CaptchaCondition } from '@/lib/captcha-metrics';
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { createPuzzleChallenge, PUZZLE, puzzleMatches, puzzlePosition } from '@/lib/puzzle-challenge';
+import { createPuzzleChallenge, PUZZLE, puzzleMatches, puzzlePoint, puzzlePosition } from '@/lib/puzzle-challenge';
 import { useCaptchaFeedback } from './useCaptchaFeedback';
 
 interface Drag { pointer: number; clientX: number; start: number; travelCss: number; moved: boolean }
@@ -14,8 +14,9 @@ export default function PuzzleCaptcha({ onVerify, onReady }: { onVerify?: (corre
   const track = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null);
   const currentPosition = useRef(0), keyboardMoved = useRef(false);
   function updatePosition(next: number) { currentPosition.current = next; setPosition(next); }
-  const { blocked, error, submit } = useCaptchaFeedback(onVerify, () => { setChallenge(createPuzzleChallenge(Math.random, challenge.image)); updatePosition(0); keyboardMoved.current = false; }, () => onReady?.({ variant: challenge.x - PUZZLE.startX < 100 ? 'short' : challenge.x - PUZZLE.startX < 180 ? 'medium' : 'long' }));
+  const { blocked, error, submit } = useCaptchaFeedback(onVerify, () => { setChallenge(createPuzzleChallenge(Math.random, challenge.image, challenge.motion)); updatePosition(0); keyboardMoved.current = false; }, () => onReady?.({ variant: challenge.x - PUZZLE.startX < 100 ? 'short' : challenge.x - PUZZLE.startX < 180 ? 'medium' : 'long' }));
   const ratio = position / PUZZLE.travel;
+  const piece = puzzlePoint(challenge, position);
   function verify(next: number) { const correct = puzzleMatches(challenge, next); setSuccess(correct); submit(correct, 'Parça boşluğa uyğun gəlmədi. Yenidən sınayın.'); }
   function start(event: PointerEvent<HTMLDivElement>) {
     if (blocked || drag.current || event.isPrimary === false || event.button !== 0) return;
@@ -60,8 +61,8 @@ export default function PuzzleCaptcha({ onVerify, onReady }: { onVerify?: (corre
     <svg viewBox={`0 0 ${PUZZLE.width} ${PUZZLE.height}`} role="img" aria-label="Parçası çatışmayan şəkil" className="block w-full rounded-xl border border-gray-200 select-none" style={{ touchAction: 'pan-y' }}>
       <image href={challenge.image} width={PUZZLE.width} height={PUZZLE.height} />
       <rect x={challenge.x} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} rx={2} fill="#102c34" fillOpacity={.65} stroke="white" strokeOpacity={.85} strokeWidth={1.5} strokeDasharray="4 3" />
-      <svg x={PUZZLE.startX + position} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} viewBox={`${challenge.x} ${challenge.y} ${PUZZLE.size} ${PUZZLE.size}`} overflow="hidden"><image href={challenge.image} width={PUZZLE.width} height={PUZZLE.height} /></svg>
-      <rect x={PUZZLE.startX + position} y={challenge.y} width={PUZZLE.size} height={PUZZLE.size} rx={2} fill="none" stroke={success ? '#00965e' : 'white'} strokeWidth={2} />
+      <svg x={piece.x} y={piece.y} width={PUZZLE.size} height={PUZZLE.size} viewBox={`${challenge.x} ${challenge.y} ${PUZZLE.size} ${PUZZLE.size}`} overflow="hidden"><image href={challenge.image} width={PUZZLE.width} height={PUZZLE.height} /></svg>
+      <rect x={piece.x} y={piece.y} width={PUZZLE.size} height={PUZZLE.size} rx={2} fill="none" stroke={success ? '#00965e' : 'white'} strokeWidth={2} />
     </svg>
     <div ref={track} className={`relative mt-4 h-[50px] rounded-lg border ${success ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-100 border-gray-200'}`}>
       <span className="absolute inset-0 flex items-center justify-center pl-8 text-[12px] text-gray-400 select-none" aria-hidden="true">{success ? 'Təsdiqləndi' : 'Oxu sağa sürüşdürün'}</span>

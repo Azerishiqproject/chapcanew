@@ -14,6 +14,7 @@ import captchaReducer, { replaceCaptchaSettings } from '../src/store/slices/capt
 import authReducer from '../src/store/slices/authSlice';
 import { defaultCaptchaSettings } from '../src/lib/captcha-config';
 import PersonalInfoCaptcha from '../src/components/PersonalInfoCaptcha';
+import { dateText } from '../src/lib/captcha-config';
 
 let ui: typeof import('@testing-library/react');
 let painted = '';
@@ -40,10 +41,13 @@ for (const [label, Component] of [['date', DateCaptcha], ['birthdate', BirthDate
     context.mock.method(Math, 'random', () => 0);
     const answers: boolean[] = [];
     const view = ui.render(<Component correctDate="29.02.2000" onVerify={value => answers.push(value)} />);
+    const prompt = view.getByRole('heading').textContent;
     enterDigits(view, '28022000'); assert.deepEqual(answers, [false]);
     view.rerender(<Component correctDate="29.02.2000" onVerify={value => answers.push(value)} />);
     assert.deepEqual(answers, [false]);
+    assert.equal(view.getByRole('heading').textContent, prompt);
     ui.act(() => context.mock.timers.tick(1500));
+    assert.notEqual(view.getByRole('heading').textContent, prompt);
     enterDigits(view, '29022000'); assert.deepEqual(answers, [false, true]);
     view.rerender(<Component correctDate="29.02.2000" onVerify={value => answers.push(value)} />);
     assert.deepEqual(answers, [false, true]);
@@ -156,7 +160,7 @@ for (const random of [0, .25, .5, .75]) for (const [label, Component] of [['date
     const answers: boolean[] = [], expected = createDateChallenge('16/12/2026', () => random);
     const view = ui.render(<Component correctDate="16.12.2026" onVerify={value => answers.push(value)} />);
     if (label === 'date') {
-      assert.match(view.getByRole('heading').textContent!, /Təyin etdiyiniz tarixi/);
+      assert.match(view.getByRole('heading').textContent!, /ayarlarda saxladığınız tarixi/);
       assert.match(view.getByRole('note').textContent!, /ayarlarda saxladığınız tarix/);
     }
     const editable = DATE_PARTS.filter(part => part !== expected.fixed);
@@ -176,6 +180,24 @@ function puzzleFixture(onVerify: (correct: boolean) => void, width = 350) {
   slider.parentElement!.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, bottom: 50, right: width, width, height: 50, toJSON() {} });
   return { view, slider };
 }
+test('Every date and birthdate wording renders the requested target and accepts the same correct date', context => {
+  context.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 1, 12) });
+  let random = 0; context.mock.method(Math, 'random', () => random);
+  const date = dateText();
+  for (const [mode, Component] of [['date', DateCaptcha], ['birthdate', BirthDateCaptcha]] as const) {
+    const headings = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      random = (i + .5) / 20;
+      const answers: boolean[] = [], challenge = createDateChallenge(date, () => random);
+      const view = ui.render(<Component correctDate={date} onVerify={value => answers.push(value)} />);
+      const heading = view.getByRole('heading').textContent!; headings.add(heading);
+      assert.match(heading, mode === 'date' ? /bugünkü tarixi/ : /doğum tarixinizi/);
+      enterDigits(view, DATE_PARTS.filter(part => part !== challenge.fixed).map(part => challenge.values[part]).join(''));
+      assert.deepEqual(answers, [true]); view.unmount();
+    }
+    assert.equal(headings.size, 20);
+  }
+});
 test('Puzzle checks only on release, counts a wrong drop once and retries with a working slider', context => {
   context.mock.timers.enable({ apis: ['setTimeout'] }); context.mock.method(Math, 'random', () => 0);
   const answers: boolean[] = [], { view, slider } = puzzleFixture(value => answers.push(value));

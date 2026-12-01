@@ -5,9 +5,40 @@ import SalesAddressFields from '../src/components/sales/SalesAddressFields';
 import SalesAnalyticsPanel from '../src/components/SalesAnalyticsPanel';
 import { addressOptions, changeAddress, emptyAddress, salesCatalog, type SalesAddress } from '../src/lib/sales-catalog';
 import { summarizeSalesSessions } from '../src/lib/sales-analytics';
+import { useStepCountdown } from '../src/components/sales/useStepCountdown';
 let ui: typeof import('@testing-library/react');
 before(async () => { const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost' }); Object.assign(globalThis, { window: dom.window, self: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, MutationObserver: dom.window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true }); Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true }); ui = await import('@testing-library/react'); });
 afterEach(() => ui.cleanup());
+test('Forward counts five seconds from each step entry, keeps running through selections and restarts on return', context => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0, advances = 0; context.mock.method(performance, 'now', () => now);
+  function Forward({ step, selected }: { step: string | null; selected: boolean }) {
+    const gate = useStepCountdown(step);
+    return <button disabled={!step || !selected || gate.seconds > 0} onClick={() => { if (gate.canAdvance()) advances++; }}>Növbəti{gate.seconds ? ` (${gate.seconds})` : ''}</button>;
+  }
+  const view = ui.render(<Forward step={null} selected={false} />);
+  const button = () => view.getByRole('button') as HTMLButtonElement;
+  now = 20000; view.rerender(<Forward step="project" selected={true} />);
+  assert.equal(button().textContent, 'Növbəti (5)'); assert.equal(button().disabled, true);
+  ui.fireEvent.click(button()); assert.equal(advances, 0);
+  for (const second of [1, 2, 3, 4]) {
+    now = 20000 + second * 1000; ui.act(() => context.mock.timers.tick(1000));
+    assert.equal(button().textContent, `Növbəti (${5 - second})`);
+    view.rerender(<Forward step="project" selected={second % 2 === 0} />);
+    assert.equal(button().disabled, true);
+  }
+  now = 24999; ui.act(() => context.mock.timers.tick(999)); assert.equal(button().disabled, true);
+  now = 25000; ui.act(() => context.mock.timers.tick(100)); assert.equal(button().disabled, false);
+  ui.fireEvent.click(button()); assert.equal(advances, 1);
+  for (const step of ['payment', 'method', 'search', 'project']) {
+    view.rerender(<Forward step={step} selected={true} />);
+    assert.equal(button().textContent, 'Növbəti (5)'); assert.equal(button().disabled, true);
+    now += 5000; ui.act(() => context.mock.timers.tick(5000));
+    assert.equal(button().disabled, false);
+  }
+  view.rerender(<Forward step="project" selected={false} />); assert.equal(button().disabled, true);
+  view.rerender(<Forward step="project" selected={true} />); assert.equal(button().disabled, false);
+});
 test('Native selects retain the same nodes/options across unrelated updates and follow dependent choices', () => {
   const changes: unknown[] = [], focus: string[] = [], onChange = (field: string, value: string) => changes.push([field, value]), onFocus = (field: string) => focus.push(field);
   const props = { rowClassName: 'row', address: { ...emptyAddress, projectId: '300016', building: '2', entrance: '307', floor: '5', apartment: '3' }, loading: false, error: '', onChange, onFocus };

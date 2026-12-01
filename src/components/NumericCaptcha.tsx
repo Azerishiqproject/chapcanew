@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { matchesAnswer, dateText } from '@/lib/captcha-config';
 import { createDateChallenge, dateEntryParts, dateInputLength, enteredDate, DATE_PARTS, DATE_LABELS, DATE_WIDTHS } from '@/lib/date-challenge';
 import { useCaptchaFeedback } from './useCaptchaFeedback';
+import { datePrompt, pickDatePrompt } from '@/lib/date-prompts';
 
 function keypad() {
   const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -26,7 +27,8 @@ export default function NumericCaptcha({ mode, correctDate, onVerify, onReady }:
   const [input, setInput] = useState('');
   const [target, setTarget] = useState(newNumber);
   const [keypadLayout, setKeypad] = useState(keypad);
-  const { blocked, error, submit, clearError } = useCaptchaFeedback(onVerify, () => { setInput(''); setTarget(newNumber()); setKeypad(keypad()); setChallenge(makeDate()); }, () => onReady?.(challenge ? { variant: challenge.fixed ?? 'full', inputLength: dateInputLength(challenge) } : { variant: 'standard', inputLength: 6 }));
+  const [prompt, setPrompt] = useState(() => pickDatePrompt());
+  const { blocked, error, submit, clearError } = useCaptchaFeedback(onVerify, () => { setInput(''); setTarget(newNumber()); setKeypad(keypad()); setChallenge(makeDate()); setPrompt(previous => pickDatePrompt(previous)); }, () => onReady?.(challenge ? { variant: challenge.fixed ?? 'full', inputLength: dateInputLength(challenge) } : { variant: 'standard', inputLength: 6 }));
   const parts = challenge ? dateEntryParts(challenge, input) : null;
   const customDate = mode === 'date' && challenge?.expected !== dateText();
   const activePart = challenge ? DATE_PARTS.find(part => part !== challenge.fixed && (parts?.[part].length ?? 0) < DATE_WIDTHS[part]) : null;
@@ -48,7 +50,7 @@ export default function NumericCaptcha({ mode, correctDate, onVerify, onReady }:
       <div className="absolute top-0 left-0 right-0 h-20 bg-gradient-to-b from-[#e0f7fa] to-transparent pointer-events-none opacity-60" />
 
       <h3 className="text-[14px] font-bold text-gray-900 mb-5 relative z-10 leading-snug px-1">
-        {mode === 'number' ? 'Aşağıdakı rəqəmi daxil edin:' : mode === 'birthdate' ? 'Doğum tarixinizi aşağıdakı düymələr vasitəsilə daxil edin:' : customDate ? 'Təyin etdiyiniz tarixi aşağıdakı düymələr vasitəsilə daxil edin:' : 'Bugünkü tarixi aşağıdakı düymələr vasitəsilə daxil edin:'}
+        {mode === 'number' ? 'Aşağıdakı rəqəmi daxil edin:' : datePrompt(mode, prompt, customDate)}
       </h3>
 
       {customDate && <p role="note" className="text-[11px] text-gray-600 mb-3 px-1 relative z-10">Bu yoxlamada ayarlarda saxladığınız tarix istifadə olunur. Bugünkü tarix üçün ayarı yeniləyin.</p>}
