@@ -1,3 +1,4 @@
+import { analyticsAverage } from '../analytics-average';
 import { inAnalyticsPeriod, validAnalyticsPeriod, type AnalyticsPeriod } from '../analytics-period';
 import { timestampMs } from '../captcha-analytics';
 import { AggregateField, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
@@ -107,7 +108,7 @@ export async function trainingComparison(identity: Identity, level: number, cond
   const { db } = adminServices();
   const snapshot = await db.collection('aimComparison').where('protocol', '==', protocol).get();
   let all = snapshot.docs.map((doc) => doc.data() as TrainingCohort);
-  if (period.from || period.to) {
+  {
     // Lifetime cohort totals cannot be sliced by date. Rebuild from every matching run.
     const runs = await db.collection('aimSessions').where('settings.training', '==', protocol).select('userId', 'email', 'status', 'comparable', 'startTime', 'createdAt', 'comparisonCondition', 'environment', 'runtimeState.stages', 'maxLevel').get();
     const filtered = runs.docs.map(doc => ({ id: doc.id, data: doc.data(), startMs: timestampMs(doc.data().startTime) || timestampMs(doc.data().createdAt) })).filter(row => row.data.status === 'completed' && row.data.comparable === true && inAnalyticsPeriod(row.startMs, period)).sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
@@ -116,7 +117,7 @@ export async function trainingComparison(identity: Identity, level: number, cond
       const original = all.find(cohort => cohort.userId === data.userId && cohort.conditionKey === data.comparisonCondition);
       if (!original || !Array.isArray(data.runtimeState?.stages) || data.runtimeState.stages.length < 5) continue;
       const key = JSON.stringify([original.userId, original.conditionKey]);
-      groups.set(key, mergeTrainingRun(groups.get(key) ?? null, original, { id, atMs: startMs, maxLevel: data.maxLevel, stages: data.runtimeState.stages }));
+      groups.set(key, mergeTrainingRun(groups.get(key) ?? null, original, { id, atMs: startMs, maxLevel: data.maxLevel, stages: data.runtimeState.stages }, true));
     }
     all = [...groups.values()];
   }
@@ -147,14 +148,19 @@ export async function aimRunEvents(identity: Identity, runId: string, cursor: st
 export async function aimOverview(identity: Identity, email: string) {
   requireAdmin(identity);
   const query = adminServices().db.collection('aimSessions').where('email', '==', email);
-  const [totals, timing, status, versionTwo, best] = await Promise.all([
+  const [totals, samples, status, versionTwo, best] = await Promise.all([
     query.aggregate({ plays: AggregateField.count(), hits: AggregateField.sum('score'), misses: AggregateField.sum('misses'), durationMs: AggregateField.sum('totalDuration') }).get(),
-    query.aggregate({ reactionTotal: AggregateField.sum('reactionTimeTotalMs'), reactionCount: AggregateField.sum('reactionSampleCount'), intervalTotal: AggregateField.sum('shotIntervalTotalMs'), intervalCount: AggregateField.sum('shotIntervalCount') }).get(),
+    query.select('status', 'score', 'reactionTimeTotalMs', 'reactionSampleCount', 'shotIntervalTotalMs', 'shotIntervalCount', 'settings', 'profile', 'comparisonCondition', 'gameMode').get(),
     query.aggregate({ completed: AggregateField.sum('completedCount'), aborted: AggregateField.sum('abortedCount'), expired: AggregateField.sum('expiredTargets') }).get(),
     query.where('schemaVersion', '==', 2).count().get(),
     query.orderBy('score', 'desc').limit(1).get(),
   ]);
-  const total = totals.data(), times = timing.data(), statuses = status.data();
+  const total = totals.data(), statuses = status.data();
+  const data = samples.docs.map(doc => doc.data()).filter(row => row.status !== 'playing');
+  const group = (row: Record<string, unknown>) => JSON.stringify([row.profile, row.settings, row.comparisonCondition, row.gameMode]);
+  const hits = analyticsAverage(data.map(row => ({ value: row.score, group: group(row) })));
+  const average = (sum: string, count: string) => analyticsAverage(data.flatMap(row => typeof row[sum] === 'number' && row[count] > 0 ? [{ value: row[sum] / row[count], weight: row[count], group: group(row) }] : []));
+  const reactions = average('reactionTimeTotalMs', 'reactionSampleCount'), intervals = average('shotIntervalTotalMs', 'shotIntervalCount');
   const legacy = total.plays - versionTwo.data().count;
   const completed = statuses.completed + legacy;
   return {
@@ -162,9 +168,9 @@ export async function aimOverview(identity: Identity, email: string) {
     unfinishedPlays: Math.max(0, total.plays - completed - statuses.aborted),
     totalHits: total.hits, totalMisses: total.misses, totalExpired: statuses.expired, totalDurationMs: total.durationMs,
     accuracy: total.hits + total.misses > 0 ? total.hits / (total.hits + total.misses) * 100 : 0,
-    averageHits: total.plays ? total.hits / total.plays : 0, bestScore: best.docs[0]?.data().score || 0,
-    averageReactionMs: times.reactionCount ? times.reactionTotal / times.reactionCount : null,
-    averageShotIntervalMs: times.intervalCount ? times.intervalTotal / times.intervalCount : null,
+    averageHits: hits.mean ?? 0, averageHitRuns: hits.included.length, excludedAverageHitRuns: hits.excluded.length, bestScore: best.docs[0]?.data().score || 0,
+    averageReactionMs: reactions.mean, excludedReactionRuns: reactions.excluded.length,
+    averageShotIntervalMs: intervals.mean, excludedIntervalRuns: intervals.excluded.length,
     hitsPerSecond: total.durationMs ? total.hits * 1000 / total.durationMs : 0,
   };
 }

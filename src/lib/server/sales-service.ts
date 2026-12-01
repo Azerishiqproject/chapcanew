@@ -41,17 +41,17 @@ export async function startSalesRun(identity: Identity, input: Record<string, un
   const errors = captchaSettingsErrors(settings); if (errors.length) throw new ApiError(400, errors.join(' '));
   const plan: CaptchaChallenge[] = input.plan.map(value => { const item = record(value); return { type: text(item.type, 30) as CaptchaType, step: integer(item.step, 2) as 1 | 2, ...(item.stage === undefined ? {} : { stage: text(item.stage, 20) as SalesCheckpoint }) }; });
   try { validateSalesPlan(settings.enabled, settings.requiredCount, settings.allowedTypes, plan); } catch (error) { throw new ApiError(409, (error as Error).message); }
-  const targetHome = await db.runTransaction(async transaction => {
+  const frozen = await db.runTransaction(async transaction => {
     const existing = await transaction.get(ref);
-    if (existing.exists) return existing.data()!.targetHome ?? null;
+    if (existing.exists) return { targetHome: existing.data()!.targetHome ?? null, stepWaitSeconds: existing.data()!.captchaConfig?.stepWaitSeconds ?? 5 };
     const now = Timestamp.now(), state = initialSalesRuntime(settings.targetHome ?? null);
     if (input.metricsVersion !== 2) state.metricsVersion = 1;
     transaction.create(ref, { schemaVersion: 2, userId: identity.uid, email: identity.email, clientRunId: clientId,
       createdAt: now, startTime: now, updatedAt: now, endTime: null, ...salesSummary(state), runtimeState: state, nextBatchIndex: 0,
-      captchaConfig: { enabled: settings.enabled, requiredCount: settings.requiredCount, allowedTypes: settings.allowedTypes, plan } });
-    return state.targetHome;
+      captchaConfig: { stepWaitSeconds: settings.stepWaitSeconds ?? 5, enabled: settings.enabled, requiredCount: settings.requiredCount, allowedTypes: settings.allowedTypes, plan } });
+    return { targetHome: state.targetHome, stepWaitSeconds: settings.stepWaitSeconds ?? 5 };
   });
-  return { id: ref.id, targetHome };
+  return { id: ref.id, ...frozen };
 }
 export async function appendSalesEvents(identity: Identity, id: string, input: Record<string, unknown>) {
   const batchIndex = integer(input.batchIndex), throughMs = integer(input.throughMs, MAX_SALES_MS);
@@ -100,6 +100,6 @@ export async function salesRunEvents(identity: Identity, id: string, cursor: str
 }
 export async function salesOverview(identity: Identity, email: string) {
   requireAdmin(identity);
-  const rows = await adminServices().db.collection('salesSessions').where('email', '==', email).select('metricsVersion', 'schemaVersion', 'status', 'totalDuration', 'step1Duration', 'step2Duration', 'captchaDuration', 'correctCaptchas', 'incorrectCaptchas', 'phaseDurations', 'captchaTypes', 'searches', 'resets', 'backCount', 'catalogErrors').get();
+  const rows = await adminServices().db.collection('salesSessions').where('email', '==', email).select('email', 'project', 'captchaConfig.plan', 'captchaConfig.stepWaitSeconds', 'captchaQuestions', 'metricsVersion', 'schemaVersion', 'status', 'totalDuration', 'step1Duration', 'step2Duration', 'captchaDuration', 'correctCaptchas', 'incorrectCaptchas', 'phaseDurations', 'captchaTypes', 'searches', 'resets', 'backCount', 'catalogErrors').get();
   return summarizeSalesSessions(rows.docs.map(doc => doc.data()));
 }

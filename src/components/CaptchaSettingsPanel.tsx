@@ -212,6 +212,10 @@ function SettingsForm({ uid, onStatusChange }: { uid: string; onStatusChange?: (
             </div>
           </div>
         </fieldset>
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-sm border border-gray-200 bg-gray-50 p-4">
+          <div><h3 className="text-[15px] font-bold text-gray-800">Addımlar arasında gözləmə</h3><p className="mt-1 text-xs text-gray-500">{draft.stepWaitSeconds === 0 ? 'Gözləmə bağlıdır. Seçim etdikdən sonra dərhal irəliləyə bilərsiniz.' : 'Növbəti düyməsi hər addımda 5 saniyədən sonra açılır.'}</p></div>
+          <button type="button" aria-label="5 saniyəlik gözləməni söndür" aria-pressed={draft.stepWaitSeconds === 0} disabled={isLoadingSettings || isSaving || !!loadError} onClick={() => edit({ stepWaitSeconds: draft.stepWaitSeconds === 0 ? 5 : 0 })} className="rounded-sm border border-[#00965e] px-4 py-2 text-sm font-semibold text-[#007a4d] disabled:opacity-50">{draft.stepWaitSeconds === 0 ? '5 saniyəlik gözləməni aç' : '5 saniyəlik gözləməni söndür'}</button>
+        </div>
         <TargetHomeSettings value={draft.targetHome} disabled={isLoadingSettings || isSaving || !!loadError} onChange={targetHome => edit({ targetHome })} />
       </div>
 

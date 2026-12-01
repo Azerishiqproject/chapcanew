@@ -61,7 +61,7 @@ export default function AimComparisonPanel({ period }: { period?: AnalyticsPerio
             <td className="px-4 py-4">{row.completedPlays}</td><td className="px-4 py-4">{row.maxLevel}/{stages.length}</td>
             <td className="px-4 py-4">{row.hits} isabet / {row.comparableSamples} hedef{!row.comparisonReady && <p className="mt-1 text-[10px] text-amber-300">En az 8 isabet gerekli</p>}</td>
             <td className="px-4 py-4">{row.accuracy.toFixed(1)}%</td><td className="px-4 py-4">{row.hitRate.toFixed(1)}%</td>
-            <td className="px-4 py-4">{aimMs(row.averageResponseMs)}</td><td className="px-4 py-4">{aimMs(row.deviationMs)}</td>
+            <td className="px-4 py-4">{aimMs(row.averageResponseMs)}<p className="mt-1 text-[10px] text-[#7d99ae]">{row.meanSamples} nümunə · {row.excludedMeanSamples} kənarda</p></td><td className="px-4 py-4">{aimMs(row.deviationMs)}</td>
             <td className="px-4 py-4">{row.centerAccuracy === null ? '—' : row.centerAccuracy.toFixed(1) + '%'}</td>
             <td className="px-4 py-4">{row.pathEfficiency === null ? '—' : row.pathEfficiency.toFixed(1) + '%'}<p className="mt-1 text-[10px] text-[#7d99ae]">{row.pathSamples} ölçülen yol</p></td>
             <td className="px-4 py-4">{row.differenceFromGroupMs === null ? '—' : `${row.differenceFromGroupMs > 0 ? '+' : ''}${row.differenceFromGroupMs.toFixed(0)} ms`}</td>

@@ -1,3 +1,4 @@
+import { analyticsAverage } from './analytics-average';
 import { emptyStageStats, median, stageMetrics, type InputDevice, type TrainingStageStats } from './aim-training';
 
 export interface TrainingRunSnapshot { id: string; atMs: number; maxLevel: number; stages: TrainingStageStats[] }
@@ -13,21 +14,26 @@ function mergeStage(left: TrainingStageStats, right: TrainingStageStats, keepSam
     centerErrorSum: left.centerErrorSum + right.centerErrorSum, pathEfficiencySum: left.pathEfficiencySum + right.pathEfficiencySum,
     pathSamples: left.pathSamples + right.pathSamples, responseSamples: keepSamples ? [...left.responseSamples, ...right.responseSamples] : [] };
 }
-export function mergeTrainingRun(previous: TrainingCohort | null, metadata: Omit<TrainingCohort, 'totals' | 'baseline' | 'recent' | 'completedPlays' | 'maxLevel'>, run: TrainingRunSnapshot): TrainingCohort {
+export function mergeTrainingRun(previous: TrainingCohort | null, metadata: Omit<TrainingCohort, 'totals' | 'baseline' | 'recent' | 'completedPlays' | 'maxLevel'>, run: TrainingRunSnapshot, keepSamples = false): TrainingCohort {
   return { ...metadata, completedPlays: (previous?.completedPlays || 0) + 1,
     maxLevel: Math.max(previous?.maxLevel || 1, run.maxLevel),
-    totals: [1, 2, 3, 4, 5].map((level) => mergeStage(previous?.totals[level - 1] || emptyStageStats(level), run.stages[level - 1])),
+    totals: [1, 2, 3, 4, 5].map((level) => mergeStage(previous?.totals[level - 1] || emptyStageStats(level), run.stages[level - 1], keepSamples)),
     baseline: previous?.baseline.length === 3 ? previous.baseline : [...(previous?.baseline || []), run],
     recent: [...(previous?.recent || []), run].slice(-3),
   };
 }
+function averageStage(stage: TrainingStageStats) {
+  const raw = stageMetrics(stage);
+  const average = stage.responseSamples.length === stage.hits ? analyticsAverage(stage.responseSamples.map(value => ({ value }))) : null;
+  return { ...raw, averageResponseMs: average ? average.mean : raw.averageResponseMs, meanSamples: average ? average.included.length : stage.hits, excludedMeanSamples: average?.excluded.length ?? 0 };
+}
 export function cohortStage(cohort: TrainingCohort, level: number) {
   const total = cohort.totals[level - 1] || emptyStageStats(level);
-  const metrics = stageMetrics(total);
+  const metrics = averageStage(total);
   const baselineIds = new Set(cohort.baseline.map((run) => run.id));
   const separateRecent = cohort.recent.filter((run) => !baselineIds.has(run.id));
   const sum = (runs: TrainingRunSnapshot[]) => runs.reduce((state, run) => mergeStage(state, run.stages[level - 1], true), emptyStageStats(level));
-  const baseline = stageMetrics(sum(cohort.baseline)), recent = stageMetrics(sum(separateRecent));
+  const baseline = averageStage(sum(cohort.baseline)), recent = averageStage(sum(separateRecent));
   const canShowChange = cohort.baseline.length === 3 && separateRecent.length === 3 && baseline.hits >= 8 && recent.hits >= 8;
   return {
     ...metrics, userId: cohort.userId, name: cohort.name, email: cohort.email,

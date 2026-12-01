@@ -92,9 +92,9 @@ test('All-history averages include legacy completions, exclude partial durations
   const complete = salesSummary(applySalesEvents(initialSalesRuntime(), numbered(salesActions()), 18000, []).state);
   const rows = [complete, { ...complete, totalDuration: 40000, phaseDurations: undefined, status: undefined }, ...Array.from({ length: 25 }, () => ({ status: 'playing', schemaVersion: 2, totalDuration: 1000 })), { status: 'aborted', schemaVersion: 2, totalDuration: 2000 }];
   const stats = summarizeSalesSessions(rows);
-  assert.equal(stats.totalPlays, 28); assert.equal(stats.completedPlays, 2); assert.equal(stats.averageDurationMs, 29000); assert.equal(stats.bestDurationMs, 18000); assert.equal(stats.phaseAverages.project, 2000);
+  assert.equal(stats.totalPlays, 28); assert.equal(stats.completedPlays, 2); assert.equal(stats.averageDurationMs, 18000); assert.equal(stats.bestDurationMs, 18000); assert.equal(stats.phaseAverages.project, 2000);
   const weighted = summarizeSalesSessions([{ status: 'completed', captchaTypes: { date: { correct: 1, incorrect: 0, solveMs: 1000 } } }, { status: 'completed', captchaTypes: { date: { correct: 3, incorrect: 1, solveMs: 15000 } } }]);
-  assert.equal(weighted.captchaTypes.date?.averageSolveMs, 4000);
+  assert.equal(weighted.captchaTypes.date?.averageSolveMs, 1000);
 });
 class MemoryStorage implements Storage {
   data = new Map<string, string>(); get length() { return this.data.size; } clear() { this.data.clear(); } key(i: number) { return [...this.data.keys()][i] ?? null; } getItem(k: string) { return this.data.get(k) ?? null; } setItem(k: string, v: string) { this.data.set(k, v); } removeItem(k: string) { this.data.delete(k); }

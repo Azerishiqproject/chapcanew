@@ -11,7 +11,7 @@ export interface PlayerComparison {
   winner: string | null; title: string; reason: string; scenario: string | null; scenarioLabel: string; a: ComparisonPlayer | null; b: ComparisonPlayer | null;
   scenarios: { key: string; label: string; aRuns: number; bRuns: number }[];
 }
-const baseKey = (run: CaptchaRun) => JSON.stringify([run.source, run.protocol, run.order, run.plan]);
+const baseKey = (run: CaptchaRun) => JSON.stringify([run.source, run.protocol, run.order, run.plan, run.stepWaitSeconds ?? 'unknown']);
 function eligible(run: CaptchaRun, filters: CaptchaFilters) {
   const rows = questionsFor(run, filters);
   return run.protocol === 'current' && run.status === 'completed' && run.plan.length > 0 && run.questions.length === run.plan.length && run.questions.every((q, index) => q.index === index && q.type === run.plan[index] && q.completed && q.activeMs > 0 && q.attempts >= 1 && q.conditions.length === 1 && !q.conditions[0].startsWith('unknown')) && rows.length > 0;
@@ -38,7 +38,7 @@ export function comparePlayers(all: CaptchaRun[], filters: CaptchaFilters, aEmai
   const group = key ? groups.get(key) : undefined;
   if (!group || !scenarios.some(item => item.key === key)) return { ...empty, scenarios };
   // The completion check uses the same planned workload, including other generated variants.
-  const baseline = filterCaptchaRuns(all, { ...defaultCaptchaFilters, source: filters.source, count: filters.count, from: filters.from, to: filters.to, status: 'all' });
+  const baseline = filterCaptchaRuns(all, { ...defaultCaptchaFilters, source: filters.source, count: filters.count, from: filters.from, to: filters.to, stepWait: filters.stepWait, status: 'all' });
   const a = player(aEmail, group, baseline, filters), b = player(bEmail, group, baseline, filters);
   const result = { ...empty, a, b, scenarios, scenario: key!, scenarioLabel: group[0].scenarioLabel };
   if ([a, b].some(p => p.runs < COMPARISON_MIN_RUNS || p.solves < COMPARISON_MIN_SOLVES)) return { ...result, status: 'insufficient', title: 'Qərar üçün məlumat azdır', reason: `Hər oyunçu üçün bu ssenaridə ən az ${COMPARISON_MIN_RUNS} tamamlanan tur və seçilən növdə ${COMPARISON_MIN_SOLVES} həll tələb olunur. Bu, az nümunədən tez nəticə çıxarmamaq üçün minimum həddir.` };

@@ -20,7 +20,7 @@ test('Coach can separate 2/5 tasks, inspect each CAPTCHA, switch exact scenario 
   let reads = 0;
   context.mock.method(globalThis, 'fetch', async () => { reads++; return Response.json(fixture()); });
   const view = ui.render(<CaptchaAnalyticsPanel source="sales" />);
-  await ui.waitFor(() => assert.ok(view.getAllByText('4.43 san').length > 0));
+  await ui.waitFor(() => assert.ok(view.getAllByText('4.50 san').length > 0));
   const count = view.getByLabelText('Tur CAPTCHA sayı');
   ui.fireEvent.change(count, { target: { value: '5' } });
   assert.ok(view.getAllByText('5.00 san').length > 0); assert.equal(reads, 1);

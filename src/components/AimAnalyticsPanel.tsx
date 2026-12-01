@@ -40,7 +40,7 @@ export default function AimAnalyticsPanel({ email }: { email: string }) {
   }
   return (
     <section aria-label="Direct Aim istifadəçi analitikası" className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 text-xl font-semibold"><Target className="text-[#fb713f]" size={22} />Direct Aim analitikası</h3><p className="mt-1.5 text-xs text-[#8da5b7]">Ümumi göstəricilər bütün tarixçəni əhatə edir. Yarımçıq turlar da oyun sayına daxildir.</p></div><button onClick={() => void load(true)} className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-[#c0d0dc]"><RefreshCw size={14} />Yenilə</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="flex items-center gap-2 text-xl font-semibold"><Target className="text-[#fb713f]" size={22} />Direct Aim analitikası</h3><p className="mt-1.5 text-xs text-[#8da5b7]">Ümumi göstəricilər bütün tarixçəni əhatə edir. Ortalamalar digər uyğun nəticələrin ortalamasından 50%-dən çox yüksək nəticələri çıxarır. Yarımçıq turlar da oyun sayına daxildir.</p></div><button onClick={() => void load(true)} className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-[#c0d0dc]"><RefreshCw size={14} />Yenilə</button></div>
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-200">{error}</p>}
       {overview && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
@@ -50,7 +50,7 @@ export default function AimAnalyticsPanel({ email }: { email: string }) {
           ['Tamamlanan', overview.completedPlays], ['Erkən bitirilən', overview.abortedPlays], ['Açıq / yarımçıq', overview.unfinishedPlays],
         ].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-white/10 bg-[#102634] p-4"><p className="text-[10px] text-[#91a7b7]">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums text-white">{value}</p></div>)}
       </div>}
-      {overview && <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#8da5b7]"><span>Cəmi məşq müddəti: <strong className="font-medium text-[#d0dde6]">{aimDuration(overview.totalDurationMs)}</strong></span><span>Ümumi isabet / saniyə: <strong className="font-medium text-[#d0dde6]">{overview.hitsPerSecond.toFixed(2)}</strong></span><span>Avtomatik yenilənmə: 30 saniyə</span></div>}
+      {overview && <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#8da5b7]"><span>Vuruş ortalaması: {overview.averageHitRuns ?? 0} tur · {overview.excludedAverageHitRuns ?? 0} kənarda</span><span>Cəmi məşq müddəti: <strong className="font-medium text-[#d0dde6]">{aimDuration(overview.totalDurationMs)}</strong></span><span>Ümumi isabet / saniyə: <strong className="font-medium text-[#d0dde6]">{overview.hitsPerSecond.toFixed(2)}</strong></span><span>Avtomatik yenilənmə: 30 saniyə</span></div>}
       <div className="space-y-3">
         {loading ? <p className="py-12 text-center text-sm text-[#8da5b7]">Oyun tarixçəsi yüklənir…</p> : !sessions.length && !error ? <div className="rounded-2xl border border-dashed border-white/10 p-12 text-center text-sm text-[#8da5b7]">Bu istifadəçi hələ Direct Aim oynamayıb.</div> : sessions.map((session) => (
           <article key={session.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#0c1f2b]">

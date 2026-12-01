@@ -12,7 +12,8 @@ function fixture(id: string, count: number, times: number[], email = 'a@example.
 test('Two and five CAPTCHA sessions use seven individual samples, never an average of session averages', () => {
   const two = fixture('two', 2, [20000, 20000]), five = fixture('five', 5, [10000, 10000, 10000, 10000, 10000]);
   const report = captchaReport([two, five], { ...defaultCaptchaFilters });
-  assert.equal(report.summary.solved, 7); assert.equal(report.summary.meanMs, 90000 / 7); assert.notEqual(report.summary.meanMs, 15000);
+  assert.equal(report.summary.solved, 7); assert.equal(report.summary.meanMs, 10000); assert.notEqual(report.summary.meanMs, 15000);
+  assert.equal(report.summary.meanSamples, 5); assert.equal(report.summary.excludedMeanSamples, 2);
   assert.equal(report.summary.medianMs, 10000); assert.equal(report.summary.p90Ms, 20000);
   assert.deepEqual(report.counts.map(row => [row.count, row.meanMs, row.solved]), [[2, 20000, 2], [5, 10000, 5]]);
   assert.equal(captchaReport([two, five], { ...defaultCaptchaFilters, count: '5' }).summary.solved, 5);

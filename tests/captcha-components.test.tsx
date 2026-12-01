@@ -161,10 +161,14 @@ test('Target inputs persist per user, reject incomplete addresses and remain usa
   ui.fireEvent.click(view.getByRole('button', { name: 'Yadda saxla' }));
   await ui.waitFor(() => assert.equal(statuses.at(-1), false));
   assert.deepEqual(saved.targetHome, { projectId: '300019', building: '22', entrance: '37', floor: '3', apartment: '3' });
+  ui.fireEvent.click(view.getByRole('button', { name: '5 saniyəlik gözləməni söndür' }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Yadda saxla' }));
+  await ui.waitFor(() => assert.equal(saved.stepWaitSeconds, 0));
   view.unmount();
   view = ui.render(<Provider store={store}><CaptchaSettingsPanel /></Provider>);
   await ui.waitFor(() => assert.equal((view.getByRole('textbox', { name: 'Hədəf mənzil nömrəsi' }) as HTMLInputElement).value, '3'));
   assert.equal((view.getByRole('checkbox', { name: 'Hədəf mənzil yoxlaması' }) as HTMLInputElement).checked, true);
+  assert.equal(view.getByRole('button', { name: '5 saniyəlik gözləməni söndür' }).getAttribute('aria-pressed'), 'true');
 });
 
 for (const [random, fixed] of [[.25, 'day'], [.5, 'month'], [.75, 'year']] as const) for (const [label, Component] of [['date', DateCaptcha], ['birthdate', BirthDateCaptcha]] as const) {

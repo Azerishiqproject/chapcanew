@@ -71,7 +71,7 @@ export default function SalesSimulator() {
   const [logs, setLogs] = useState<{ type: string; duration: number }[]>([]);
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const [eliminated, setEliminated] = useState(false);
-  const stepCountdown = useStepCountdown(run && phase !== 'complete' ? phase : null);
+  const stepCountdown = useStepCountdown(run && phase !== 'complete' ? phase : null, run?.settings.stepWaitSeconds ?? 5);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
   const busy = useRef(false), finished = useRef(false);
@@ -97,12 +97,12 @@ export default function SalesSimulator() {
         try { storage = window.localStorage; tabId = sessionStorage.getItem('chapca_sales_tab') || tabId; sessionStorage.setItem('chapca_sales_tab', tabId); } catch {}
         void SalesRecorder.recover(user.uid, tabId, storage);
         clientRunId.current ??= crypto.randomUUID();
-        const { id, targetHome } = await startSalesRun(clientRunId.current, plan);
+        const { id, targetHome, stepWaitSeconds } = await startSalesRun(clientRunId.current, plan);
         const recorder = new SalesRecorder(id, user.uid, tabId, storage);
         if (cancelled) { void recorder.finish('navigation').catch(() => {}); return; }
         recorderRef.current = recorder;
         dispatch(replaceCaptchaSettings(config));
-        setRun({ start: Date.now(), clock: new SalesClock(), settings: { ...config, targetHome: targetHome ?? null }, plan, sequence: new CaptchaSequence(plan), recorder });
+        setRun({ start: Date.now(), clock: new SalesClock(), settings: { ...config, stepWaitSeconds: stepWaitSeconds ?? 5, targetHome: targetHome ?? null }, plan, sequence: new CaptchaSequence(plan), recorder });
       } catch (error) { if (!cancelled) setSettingsError(errorMessage(error)); }
     });
     return () => { cancelled = true; };

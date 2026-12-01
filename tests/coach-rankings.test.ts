@@ -9,7 +9,7 @@ test('AIM average and peak hits produce separate rankings using every eligible c
   const rows = [...aim('a', [100, 100, 100]), ...aim('b', [60, 60, 160])];
   assert.equal(aimRankings(rows, filters).rows[0].email, 'a');
   const peak = aimRankings(rows, filters, 'auto', 'best'); assert.equal(peak.rows[0].email, 'b');
-  assert.equal(peak.rows[0].bestHits, 160); assert.equal(peak.rows[0].averageHits, 280 / 3);
+  assert.equal(peak.rows[0].bestHits, 160); assert.equal(peak.rows[0].excludedAverageRuns, 1); assert.equal(peak.rows[0].averageHits, 60);
   const aborted = { ...rows[0], id: 'abort', status: 'aborted', hits: 999 };
   const ineligible = { ...rows[0], id: 'mismatch', eligible: false, hits: 1000 };
   const result = aimRankings([...rows, aborted, ineligible, ...aim('old-protocol', [2000, 2000, 2000], 'old')], filters);
@@ -50,4 +50,17 @@ test('Overview preserves random four-CAPTCHA runs, retry conditions and partial-
   assert.equal(strict.selectedRuns, 1); assert.equal(strict.rows.length, 1); assert.equal(strict.rows[0].rank, null);
   assert.equal(strict.totals.runs, 13, 'the total activity count is not narrowed to one exact scenario');
   assert.deepEqual(salesCountSummary([...data, ...sale('a', 2, 1000, 1)], filters).map(c => [c.count, c.runs]), [[2, 1], [4, 13]]);
+});
+
+test('Waiting modes and unknown older runs stay distinct and high averages never delete activity or records', () => {
+  const withWait = [...sale('a', 2, 10000), ...sale('a', 2, 100000, 1)].map((run, i) => ({ ...run, id: `wait-${i}`, stepWaitSeconds: 5 as const }));
+  const noWait = sale('b', 2, 5000).map(run => ({ ...run, stepWaitSeconds: 0 as const }));
+  const old = sale('old', 2, 9000, 1);
+  const all = [...withWait, ...noWait, ...old];
+  const waited = salesRankings(all, { ...filters, stepWait: '5' }, 2, 'all');
+  assert.equal(waited.totals.runs, 4); assert.equal(waited.rows[0].meanMs, 10000); assert.equal(waited.rows[0].meanRuns, 3); assert.equal(waited.rows[0].excludedMeanRuns, 1); assert.equal(waited.rows[0].runs, 4); assert.equal(waited.rows[0].completed, 4);
+  assert.equal(salesRankings(all, { ...filters, stepWait: '0' }, 2, 'all').rows[0].email, 'b');
+  assert.equal(salesRankings(all, { ...filters, stepWait: 'unknown' }, 2, 'all').rows[0].email, 'old');
+  assert.equal(salesCountSummary(all, { ...filters, stepWait: '0' })[0].runs, 3);
+  assert.equal(all.length, 8); assert.equal(withWait[3].durationMs, 100000);
 });

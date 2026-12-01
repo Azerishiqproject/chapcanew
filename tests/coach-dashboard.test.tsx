@@ -66,3 +66,18 @@ test('One Baku date/time range filters counts, rankings and detailed reports acr
   ui.fireEvent.click(view.getByRole('button', { name: 'Bütün tarixlər' }));
   assert.ok(view.getByRole('link', { name: 'Ali' })); assert.equal(reads, 2);
 });
+
+test('Coach can filter waited and immediate sales runs with the same scope in detailed analytics', async context => {
+  const sales = ['Gözləyən', 'Gözləməyən'].map((name, i) => normalizeCaptchaRun(name, 'sales', { email: `${i}@example.com`, project: 'Binəqədi', startTime: Date.now(), status: 'completed', metricsVersion: 2, totalDuration: i ? 5000 : 25000, captchaConfig: { stepWaitSeconds: i ? 0 : 5, plan: [{ type: 'number' }] }, captchaQuestions: [{ index: 0, type: 'number', activeMs: 1000, attempts: 1, incorrect: 0, completed: true, conditions: ['standard:6'] }] }, name));
+  context.mock.method(globalThis, 'fetch', async (url: string) => Response.json({ runs: url.includes('coach/aim') ? [] : sales, generatedAt: Date.now() }));
+  const view = ui.render(<CoachDashboard initial="sales" />);
+  await ui.waitFor(() => assert.ok(view.queryByRole('link', { name: 'Gözləyən' })));
+  ui.fireEvent.change(view.getByLabelText('Analiz gözləmə rejimi'), { target: { value: '0' } });
+  assert.equal(view.queryByRole('link', { name: 'Gözləyən' }), null); assert.ok(view.getByRole('link', { name: 'Gözləməyən' }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Ətraflı analiz və hər turun qeydləri' }));
+  ui.fireEvent.click(view.getByRole('button', { name: /Tur və CAPTCHA detalları/ }));
+  assert.ok(view.getByRole('button', { name: /Gözləməyən.*Satış demosu/ })); assert.equal(view.queryByRole('button', { name: /Gözləyən.*Satış demosu/ }), null);
+  assert.equal(view.getAllByLabelText('Analiz gözləmə rejimi').length, 1);
+  ui.fireEvent.change(view.getByLabelText('Analiz gözləmə rejimi'), { target: { value: '5' } });
+  assert.ok(view.getByRole('link', { name: 'Gözləyən' })); assert.equal(view.queryByRole('link', { name: 'Gözləməyən' }), null);
+});

@@ -103,6 +103,7 @@ export function settingsFields(input: Record<string, unknown>) {
   const date = record(input.dateConfig), personal = record(input.personalConfig);
   const target = input.targetHome == null ? null : record(input.targetHome);
   const settings = normalizeCaptchaSettings({
+    stepWaitSeconds: (input.stepWaitSeconds ?? 5) as 0 | 5,
     allowedTypes: input.allowedTypes as CaptchaState['allowedTypes'], requiredCount: input.requiredCount as number, enabled: input.enabled,
     dateConfig: { todayDate: text(date.todayDate, 20, 0), birthDate: text(date.birthDate, 20, 0) },
     personalConfig: { fin: text(personal.fin, 100, 0), religion: text(personal.religion, 200, 0), favoriteCar: text(personal.favoriteCar, 200, 0) },

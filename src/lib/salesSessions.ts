@@ -28,7 +28,7 @@ export interface SalesSession {
     phase?: SalesStage; phaseDurations?: Record<SalesStage, number>; searches?: number; resets?: number; backCount?: number; selectionChanges?: number; focusCount?: number; catalogErrors?: number; eventCount?: number;
     address?: { projectId: string; building: string; entrance: string; floor: string; apartment: string }; paymentMethod?: string;
     captchaTypes?: Partial<Record<CaptchaType, { correct: number; incorrect: number; solveMs: number }>>;
-    captchaConfig?: { enabled: boolean; requiredCount: number; allowedTypes: CaptchaType[]; plan: CaptchaChallenge[] };
+    captchaConfig?: { stepWaitSeconds?: 0 | 5; enabled: boolean; requiredCount: number; allowedTypes: CaptchaType[]; plan: CaptchaChallenge[] };
 }
 
 export async function saveSalesSession(session: Omit<SalesSession, 'createdAt'>) {
@@ -46,6 +46,6 @@ export async function getUserSalesSessions(email: string, pageSize = 10, lastDoc
   } catch (error) { return { sessions: [], lastDoc: null, error: errorMessage(error) }; }
 }
 
-export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string; targetHome: SalesAddress | null }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2 }); }
+export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string; targetHome: SalesAddress | null; stepWaitSeconds: 0 | 5 }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2 }); }
 export function getSalesOverview(email: string) { return api<SalesOverview>(`sales/overview?${new URLSearchParams({ email })}`); }
 export function getSalesEvents(id: string, cursor: string | null = null) { return api<{ events: RecordedSalesEvent[]; cursor: string | null; legacy: boolean }>(`sales/runs/${id}/events${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`); }

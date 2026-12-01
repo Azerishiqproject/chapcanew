@@ -41,6 +41,7 @@ export async function getTrainingComparison(stage = 1, condition = '', protocol:
 export interface AimOverview {
   totalPlays: number; completedPlays: number; abortedPlays: number; unfinishedPlays: number;
   totalHits: number; totalMisses: number; totalExpired: number; totalDurationMs: number;
+  averageHitRuns?: number; excludedAverageHitRuns?: number; excludedReactionRuns?: number; excludedIntervalRuns?: number;
   accuracy: number; averageHits: number; bestScore: number; hitsPerSecond: number;
   averageReactionMs: number | null; averageShotIntervalMs: number | null;
 }

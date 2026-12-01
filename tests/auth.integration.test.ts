@@ -426,7 +426,7 @@ test('Target homes belong to each user, freeze at run start and eliminate the wr
   const otherCookie = cookieFrom((await call('auth/login', 'POST', { email: 'target-other@example.com', password })).response, USER_COOKIE);
   assert.ok(intruder.data.user.id);
   const actual = { projectId: '300016', building: '2', entrance: '307', floor: '5', apartment: '3' }, targetHome = { ...actual, apartment: '2' };
-  const config = { enabled: false, requiredCount: 1, allowedTypes: ['number'], dateConfig: { todayDate: '', birthDate: '' }, personalConfig: { fin: '', religion: '', favoriteCar: '' }, targetHome };
+  const config = { stepWaitSeconds: 0, enabled: false, requiredCount: 1, allowedTypes: ['number'], dateConfig: { todayDate: '', birthDate: '' }, personalConfig: { fin: '', religion: '', favoriteCar: '' }, targetHome };
   assert.equal((await call(`captcha-settings/${uid}`, 'PUT', config, cookie)).response.status, 200);
   assert.deepEqual((await call(`captcha-settings/${uid}`, 'GET', undefined, cookie)).data.settings.targetHome, targetHome);
   assert.equal((await call(`captcha-settings/${uid}`, 'PUT', config, otherCookie)).response.status, 403);
@@ -434,9 +434,11 @@ test('Target homes belong to each user, freeze at run start and eliminate the wr
   assert.equal((await call(`captcha-settings/${uid}`, 'PUT', { ...config, targetHome: { ...targetHome, floor: '99' } }, cookie)).response.status, 400);
   const startBody = { clientRunId: 'target-wrong-search-001', metricsVersion: 2, plan: [], targetHome: actual };
   const started = await call('sales/runs', 'POST', startBody, cookie);
-  assert.equal(started.response.status, 201); assert.deepEqual(started.data.targetHome, targetHome, 'Client cannot replace the saved target');
-  assert.equal((await call(`captcha-settings/${uid}`, 'PUT', { ...config, targetHome: actual }, cookie)).response.status, 200);
+  assert.equal(started.data.stepWaitSeconds, 0); assert.equal(started.response.status, 201); assert.deepEqual(started.data.targetHome, targetHome, 'Client cannot replace the saved target');
+  assert.equal((await call(`captcha-settings/${uid}`, 'PUT', { ...config, stepWaitSeconds: 5, targetHome: actual }, cookie)).response.status, 200);
   assert.deepEqual((await call('sales/runs', 'POST', startBody, cookie)).data.targetHome, targetHome, 'Existing runs retain their original target');
+  assert.equal((await call('sales/runs', 'POST', startBody, cookie)).data.stepWaitSeconds, 0);
+  assert.equal((await call(`captcha-settings/${uid}`, 'PUT', { ...config, stepWaitSeconds: 2 }, cookie)).response.status, 400);
   const id = started.data.id;
   await adminServices().db.collection('salesSessions').doc(id).update({ startTime: Timestamp.fromMillis(Date.now() - 9000) });
   const rejected = { batchIndex: 0, throughMs: 9000, events: numbered(salesActions().slice(0, 12)), targetHome: actual };
@@ -446,13 +448,16 @@ test('Target homes belong to each user, freeze at run start and eliminate the wr
   const failed = (await call(`sessions/sales?email=${email}`, 'GET', undefined, adminCookie)).data.sessions.find((r: { id: string }) => r.id === id);
   assert.equal(failed.status, 'aborted'); assert.equal(failed.endReason, 'wrong-apartment'); assert.equal(failed.selection, null);
   assert.deepEqual(failed.targetHome, targetHome); assert.deepEqual(failed.address, actual);
+  assert.equal(failed.captchaConfig.stepWaitSeconds, 0);
   const history = await call(`sales/runs/${id}/events`, 'GET', undefined, adminCookie);
   assert.equal(history.data.events.at(-1).eliminated, true);
   const next = await call('sales/runs', 'POST', { clientRunId: 'target-correct-search-001', metricsVersion: 2, plan: [] }, cookie);
-  assert.deepEqual(next.data.targetHome, actual);
+  assert.deepEqual(next.data.targetHome, actual); assert.equal(next.data.stepWaitSeconds, 5);
   await adminServices().db.collection('salesSessions').doc(next.data.id).update({ startTime: Timestamp.fromMillis(Date.now() - 18000) });
   assert.equal((await call(`sales/runs/${next.data.id}/events`, 'POST', { batchIndex: 0, throughMs: 18000, events: numbered(salesActions()) }, cookie)).response.status, 200);
   const overview = (await call(`sales/overview?email=${email}`, 'GET', undefined, adminCookie)).data;
+  const analytics = (await call(`captcha/analytics?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.deepEqual(analytics.runs.map((run: { stepWaitSeconds: number }) => run.stepWaitSeconds).sort(), [0, 5]);
   assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 18000);
 });
 test('Coach analytics reads every run, isolates admins, derives training samples and strips answers', async () => {
@@ -500,6 +505,24 @@ test('Training accepts all eight types up to 80 questions, validates bounds and 
   const stored = (await adminServices().db.collection('chapcaSessions').doc(result.data.id).get()).data()!;
   assert.equal(stored.captchaQuestions.length, 80); assert.equal(JSON.stringify(stored).includes('PRIVATE-ANSWER'), false);
   assert.equal((await call('sessions/chapca', 'POST', { ...body, clientRunId: 'too-many-questions', plan: [...plan, 'number'] }, cookie)).response.status, 400);
+});
+test('Server averages drop >50% high samples while preserving scores, totals and complete histories', async () => {
+  const email = 'average-filter@example.com';
+  const created = await call('users', 'POST', { email, name: 'Average Filter', password }, adminCookie);
+  const { db } = adminServices();
+  for (let i = 0; i < 4; i++) {
+    const high = i === 3, value = high ? 100000 : 10000, at = Timestamp.now();
+    await db.collection('aimSessions').doc(`average-aim-${i}`).set({ userId: created.data.user.id, email, createdAt: at, status: 'completed', completedCount: 1, abortedCount: 0, schemaVersion: 2, score: high ? 100 : 10, misses: 0, totalDuration: 10000, reactionTimeTotalMs: value, reactionSampleCount: 1, shotIntervalTotalMs: value, shotIntervalCount: 1, settings: { mode: 'normal' } });
+    await db.collection('salesSessions').doc(`average-sales-${i}`).set({ email, createdAt: at, startTime: at, status: 'completed', schemaVersion: 2, metricsVersion: 2, project: 'Binəqədi', totalDuration: value, captchaDuration: value / 1000, correctCaptchas: 1, incorrectCaptchas: 0, captchaConfig: { stepWaitSeconds: 5, plan: [{ type: 'number' }] }, captchaQuestions: [{ index: 0, type: 'number', completed: true, activeMs: value, attempts: 1, incorrect: 0, conditions: ['standard:6'] }], captchaTypes: { number: { correct: 1, incorrect: 0, solveMs: value } } });
+  }
+  const aim = (await call(`aim/overview?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.equal(aim.averageHits, 10); assert.equal(aim.excludedAverageHitRuns, 1); assert.equal(aim.bestScore, 100); assert.equal(aim.totalHits, 130); assert.equal(aim.totalPlays, 4);
+  assert.equal(aim.averageReactionMs, 10000); assert.equal(aim.averageShotIntervalMs, 10000);
+  const sales = (await call(`sales/overview?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.equal(sales.averageDurationMs, 10000); assert.equal(sales.averageDurationSamples, 3); assert.equal(sales.excludedDurationSamples, 1); assert.equal(sales.completedPlays, 4);
+  assert.equal(sales.averageCaptchaPerSolveMs, 10000); assert.equal(sales.captchaTypes.number.averageSolveMs, 10000); assert.equal(sales.totalCorrect, 4);
+  const history = (await call(`sessions/sales?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.equal(history.sessions.length, 4); assert.ok(history.sessions.some((row: { totalDuration: number }) => row.totalDuration === 100000));
 });
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();

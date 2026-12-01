@@ -148,3 +148,14 @@ test('Admin shows all-history totals independent of displayed pages and reveals 
   await ui.waitFor(() => assert.equal(view.getAllByRole('button', { name: /Lənkəran Yaşayış Kompleksi · Tamamlandı/ }).length, 2));
   assert.ok(view.getByText('25')); assert.ok(requests.some(path => path.includes('cursor=page-two')));
 });
+
+test('Disabling the step wait opens every selected step immediately and re-enabling restores five seconds', context => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 10000;
+  context.mock.method(performance, 'now', () => now);
+  function Gate({ step, wait }: { step: string; wait: 0 | 5 }) { const gate = useStepCountdown(step, wait); return <button disabled={!gate.canAdvance()}>Növbəti ({gate.seconds})</button>; }
+  const view = ui.render(<Gate step="project" wait={0} />);
+  for (const step of ['project', 'payment', 'method', 'search', 'project']) { view.rerender(<Gate step={step} wait={0} />); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, false); assert.equal(view.getByRole('button').textContent, 'Növbəti (0)'); }
+  view.rerender(<Gate step="project" wait={5} />); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, true);
+  now += 5000; ui.act(() => context.mock.timers.tick(5000)); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, false);
+});
