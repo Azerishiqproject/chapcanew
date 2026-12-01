@@ -14,9 +14,11 @@ async function officialJson(path: string, signal: AbortSignal): Promise<unknown>
 const readJson: ReadJson = path => officialJson(path, AbortSignal.timeout(8000));
 /** Only allowlisted official sector IDs are fetched; this route accepts no upstream URL. */
 export async function fetchBuilding(projectId: string, number: string, read: ReadJson = readJson, force = false): Promise<CatalogBuilding> {
-  const source = projectFor(projectId)?.buildings.find(building => building.number === number);
+  const project = projectFor(projectId);
+  const source = project?.buildings.find(building => building.number === number);
   if (!source) throw new ApiError(404, 'Bina tapılmadı.');
-  if (source.complete && !force) return source;
+  // A sale list is an exact inventory snapshot; plan refreshes must not add unlisted units.
+  if (project?.saleList || (source.complete && !force)) return source;
   const building: CatalogBuilding = { ...source, complete: true, layouts: [] };
   // The official floor-plan ID identifies repeated layouts within the same sector.
   for (const sector of source.sectors) {

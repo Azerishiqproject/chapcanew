@@ -1,11 +1,11 @@
 import snapshot from '@/data/sales-catalog.json';
 
-export type CatalogUnit = [entrance: string, apartment: string, rooms: number, internalArea: number, externalArea: number];
+export type CatalogUnit = [entrance: string, apartment: string, rooms: number, internalArea: number, externalArea: number, price?: number];
 export interface CatalogBuilding { number: string; floorCount: number; complete: boolean; sectors: { id: number; floorCount: number }[]; layouts: { floors: number[]; units: CatalogUnit[] }[] }
-export interface CatalogProject { id: string; name: string; source: string; buildings: CatalogBuilding[] }
+export interface CatalogProject { id: string; name: string; source: string; buildings: CatalogBuilding[]; saleList?: { title: string; sourceFile: string; sha256: string; importedAt: string; totalApartments: number; buildingCount: number } }
 export const salesCatalog = snapshot as unknown as { version: string; retrievedAt: string; projects: CatalogProject[] };
 export interface SalesAddress { projectId: string; building: string; entrance: string; floor: string; apartment: string }
-export interface SalesApartment extends SalesAddress { rooms: number; internalArea: number; externalArea: number; floorCount: number }
+export interface SalesApartment extends SalesAddress { rooms: number; internalArea: number; externalArea: number; floorCount: number; price?: number }
 export const emptyAddress: SalesAddress = { projectId: '', building: '', entrance: '', floor: '', apartment: '' };
 const sorted = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b, 'az', { numeric: true }));
 export function projectFor(id: string) { return salesCatalog.projects.find(project => project.id === id); }
@@ -31,5 +31,9 @@ export function findApartment(address: SalesAddress, override?: CatalogBuilding)
   const building = override ?? buildingFor(address);
   const unit = building?.layouts.filter(layout => layout.floors.includes(Number(address.floor)))
     .flatMap(layout => layout.units).find(unit => unit[0] === address.entrance && unit[1] === address.apartment);
-  return unit && building ? { ...address, rooms: unit[2], internalArea: unit[3], externalArea: unit[4], floorCount: building.floorCount } : null;
+  return unit && building ? { ...address, rooms: unit[2], internalArea: unit[3], externalArea: unit[4], floorCount: building.floorCount, ...(unit[5] === undefined ? {} : { price: unit[5] }) } : null;
+}
+
+export function apartmentPrice(price?: number) {
+  return price === undefined ? 'XXXXX' : price.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }

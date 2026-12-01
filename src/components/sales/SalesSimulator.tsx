@@ -12,7 +12,7 @@ import { replaceCaptchaSettings } from '@/store/slices/captchaSlice';
 import { captchaSettingsErrors, normalizeCaptchaSettings, resolveCaptchaSettings, type CaptchaState, type CaptchaType } from '@/lib/captcha-config';
 import { getUserCaptchaSettings } from '@/lib/captchaSettings';
 import { startSalesRun, type SalesSession } from '@/lib/salesSessions';
-import { changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment, type CatalogBuilding } from '@/lib/sales-catalog';
+import { apartmentPrice, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment, type CatalogBuilding } from '@/lib/sales-catalog';
 import { captchaPlan, CaptchaSequence, SalesClock, type SalesPhase } from '@/lib/sales-flow';
 import DateCaptcha from '@/components/DateCaptcha';
 import NumberCaptcha from '@/components/NumberCaptcha';
@@ -257,7 +257,7 @@ export default function SalesSimulator() {
           {catalogError && <p className={styles.catalogNotice} role="alert">{catalogError} <button onClick={() => void loadBuilding(address.projectId, address.building)}>Yenidən yoxla</button></p>}
         </aside>
         <section className={styles.results} aria-label="Axtarış nəticəsi" aria-live="polite">
-          {result ? <table><thead><tr><th>Giriş</th><th>Mərtəbə</th><th>Otaq sayı</th><th>Sahə, m<sup>2</sup></th><th>Qiymət, AZN</th><th>Status</th></tr></thead><tbody><tr tabIndex={0} role="button" aria-label="Mənzili seç və turu bitir" onClick={finish} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); finish(); } }}><td>{result.entrance}</td><td>{result.floor} / {result.floorCount}</td><td>{result.rooms}</td><td>{result.internalArea.toFixed(2)} - {result.externalArea.toFixed(2)}</td><td>XXXXX</td><td><button onClick={event => { event.stopPropagation(); finish(); }}><span>◆</span> Satışdadır</button></td></tr></tbody></table> : <div className={styles.emptySearch}>
+          {result ? <table><thead><tr><th>Giriş</th><th>Mərtəbə</th><th>Otaq sayı</th><th>Sahə, m<sup>2</sup></th><th>Qiymət, AZN</th><th>Status</th></tr></thead><tbody><tr tabIndex={0} role="button" aria-label="Mənzili seç və turu bitir" onClick={finish} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); finish(); } }}><td>{result.entrance}</td><td>{result.floor} / {result.floorCount}</td><td>{result.rooms}</td><td>{result.internalArea.toFixed(2)} - {result.externalArea.toFixed(2)}</td><td>{apartmentPrice(result.price)}</td><td><button onClick={event => { event.stopPropagation(); finish(); }}><span>◆</span> Satışdadır</button></td></tr></tbody></table> : <div className={styles.emptySearch}>
             <svg width="130" height="91" viewBox="0 0 180 125" aria-hidden="true"><rect x="16" y="19" width="148" height="25" rx="13" fill="#f7f5fa" /><circle cx="30" cy="32" r="3" fill="none" stroke="#aaa" strokeWidth="1.5" /><path d="m32 34 3 3" stroke="#aaa" /><rect x="149" y="28" width="4" height="7" rx="2" fill="#999" /><path d="M147 33q0 7 8 0m-4 4v3" stroke="#999" fill="none" /><path d="m107 77 30 30" stroke="#333" strokeWidth="12" strokeLinecap="round" /><path d="m103 72 10 10" stroke="#aaa" strokeWidth="11" /><circle cx="86" cy="53" r="30" fill="#359f75" stroke="#c6e5e7" strokeWidth="4" /><path d="M72 36q-12 10-10 21" stroke="#9ff1c4" strokeWidth="7" strokeLinecap="round" fill="none" /></svg>
             <p>Ünvan üzrə axtarış edin.</p>
           </div>}

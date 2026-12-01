@@ -17,6 +17,14 @@ Akış: layihə → ödəniş → ünvan üzrə seçim → bina/giriş/mərtəb�
 
 Bunlar mimari plan verileridir; güncel satış stoğu veya fiyat değildir. `Satışdadır` ve `XXXXX` referanstaki eğitim görünümüdür. Gerçek rezervasyon, başvuru veya ödeme yapılmaz.
 
+### Binəqədi: 839 mənzilin satış listesi
+
+1 Aralık 2026'da kullanıcının sağladığı 17 sayfalık `docs/sources/bineqedi-sale-839.pdf` içe aktarıldı. Binəqədi (`300019`) için önceki 1.398 plan adresi yerine PDF'deki **22 binada 839 ayrı adres** seçilebilir. PDF'de bulunmayan bina, giriş, kat veya mənzil seçeneklere eklenmez. Özellikle 5 / 17 girişinde yalnızca 6, 7, 8, 11, 12. katlar vardır; 6. katta mənzil 2 ve 3, 11. katta 2, 3, 4; 12. katta 1, 2, 3, 4 sunulur. Bina kat sayısı mevcut resmî plan yüksekliğinden korunur, satışa sunulan en yüksek katla karıştırılmaz. Diğer 10 projenin adresleri değişmedi.
+
+Bu projedeki oda sayısı, dış perimetr alanı, DƏDRX çıkartış alanı ve AZN satış fiyatı PDF satırından gelir. `CatalogUnit` içindeki ilk beş değer korunur; isteğe bağlı altıncı değer fiyattır. Uygulamanın `internalArea` alanı PDF'deki DƏDRX alanına, `externalArea` dış perimetr alanına karşılık gelir. Arama sonucu Binəqədi'de gerçek liste fiyatını gösterir; fiyat verisi olmayan diğer projelerde `XXXXX` korunur. Fiyat sunucunun doğruladığı tur seçimine de kaydedilir. Bu, sağlanan satış listesinin eğitim kopyasıdır; canlı stok sorgusu değildir.
+
+`saleList` metaverisi kaynak dosya yolunu, SHA-256 özetini, aktarım tarihini, bina ve mənzil sayısını tutar. Aynı dosyadan tekrar üretmek için `pypdf` kurulu Python ile `python scripts/import-bineqedi-sale.py` çalıştırılır. Aktarım 1–839 satır sırasını, adreslerin benzersizliğini ve kat sınırlarını doğrular; katları sadece bütün mənzil kayıtları aynı olduğunda sıkıştırır. Satış listeli projeler sunucudaki mimari plan yenilemesiyle genişletilemez. Son aktarım ayrıca bağımsız `pdfplumber` tablo çıkarımıyla 839 adresin bütün alanları üzerinden karşılaştırıldı.
+
 ## Süre, geçmiş ve admin ortalamaları
 
 Tur, ayarlar doğrulandıktan sonra `sales/runs` üzerinden sunucuda oluşturulur. Aynı istemci tur kimliği tekrar gönderilse de tek belge açılır. Seçimler, alan odakları, aşama geçişleri, aramalar, sıfırlamalar, katalog yükleme sonuçları, CAPTCHA açılış/kapanış/tekrar/doğru/yanlış olayları, sayfanın ön/arka plana gelmesi ve tur bitişi sıralı olaylar olarak tutulur. Yazılan CAPTCHA cevapları kaydedilmez. Tarihçe yalnızca uygulamanın anlamlı işlemlerini içerir; ham mouse hareketleri/tuş metinleri toplanmaz.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addressOptions, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog } from '../src/lib/sales-catalog';
+import { addressOptions, apartmentPrice, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog } from '../src/lib/sales-catalog';
 import { captchaPlan, SalesClock } from '../src/lib/sales-flow';
 import { fetchBuilding } from '../src/lib/server/sales-catalog';
 import { sessionFields } from '../src/lib/server/data';
@@ -23,16 +23,49 @@ test('Every cached address resolves to its source record, with no duplicate buil
   for (const project of salesCatalog.projects) {
     assert.equal(new Set(project.buildings.map(b => b.number)).size, project.buildings.length);
     for (const building of project.buildings) for (const layout of building.layouts) for (const floor of layout.floors) for (const unit of layout.units) {
-      assert.equal(unit.length, 5);
+      assert.ok(unit.length === 5 || unit.length === 6);
       assert.equal(typeof unit[0], 'string'); assert.equal(typeof unit[1], 'string');
       assert.ok(unit.slice(2).every(value => typeof value === 'number' && Number.isFinite(value)));
       const address = { projectId: project.id, building: building.number, entrance: unit[0], floor: String(floor), apartment: unit[1] };
       const result = findApartment(address)!;
-      assert.deepEqual([result.rooms, result.internalArea, result.externalArea], unit.slice(2));
+      assert.deepEqual([result.rooms, result.internalArea, result.externalArea], unit.slice(2, 5));
+      assert.equal(result.price, unit[5]);
       assert.ok(floor <= building.floorCount);
       assert.ok(Number(unit[0]) > 0 && Number(unit[1]) > 0, 'Placeholder zero addresses must never be selectable');
     }
   }
+});
+test('Bineqedi offers exactly the 839 sale-list apartments, preserving actual floor-dependent gaps and prices', async () => {
+  const project = projectFor('300019')!;
+  assert.equal(project.saleList?.totalApartments, 839);
+  assert.deepEqual(addressOptions({ ...emptyAddress, projectId: project.id }).buildings, ['1', '2', '5', '8', '9', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28']);
+  const addresses = new Set<string>();
+  for (const building of project.buildings) for (const layout of building.layouts) for (const floor of layout.floors) for (const unit of layout.units) {
+    const address = { projectId: project.id, building: building.number, entrance: unit[0], floor: String(floor), apartment: unit[1] };
+    const key = JSON.stringify(address);
+    assert.equal(addresses.has(key), false, 'A PDF address must occur only once'); addresses.add(key);
+    assert.ok(findApartment(address)!.price! > 0);
+    assert.ok(addressOptions(address).apartments.includes(unit[1]));
+  }
+  assert.equal(addresses.size, 839);
+  const partial = { projectId: project.id, building: '5', entrance: '17', floor: '6', apartment: '2' };
+  assert.deepEqual(addressOptions(partial).floors, ['6', '7', '8', '11', '12']);
+  assert.deepEqual(addressOptions(partial).apartments, ['2', '3']);
+  assert.deepEqual(addressOptions({ ...partial, floor: '11' }).apartments, ['2', '3', '4']);
+  assert.deepEqual(addressOptions({ ...partial, floor: '12' }).apartments, ['1', '2', '3', '4']);
+  for (const address of [{ ...partial, floor: '9' }, { ...partial, apartment: '1' }, { ...partial, building: '3' }]) assert.equal(findApartment(address), null);
+  assert.deepEqual(findApartment(partial), { ...partial, rooms: 3, internalArea: 76.7, externalArea: 91.2, floorCount: 12, price: 103545 });
+  const first = { projectId: project.id, building: '1', entrance: '3', floor: '2', apartment: '1' };
+  assert.deepEqual(findApartment(first), { ...first, rooms: 5, internalArea: 156.5, externalArea: 184.2, floorCount: 9, price: 211275 });
+  const last = { projectId: project.id, building: '28', entrance: '20', floor: '9', apartment: '3' };
+  assert.deepEqual(findApartment(last), { ...last, rooms: 4, internalArea: 99, externalArea: 119.5, floorCount: 9, price: 133650 });
+  assert.equal(apartmentPrice(findApartment(first)!.price), '211 275');
+  assert.equal(apartmentPrice(findApartment(sample)!.price), 'XXXXX');
+  let requests = 0;
+  const reader = async () => { requests++; throw new Error('A sale list must not be expanded from architectural plans'); };
+  assert.equal(await fetchBuilding(project.id, '5', reader, true), project.buildings.find(b => b.number === '5'));
+  await assert.rejects(fetchBuilding(project.id, '3', reader), /Bina tapılmadı/);
+  assert.equal(requests, 0);
 });
 test('Every selectable demo building is ready locally; empty official plans are not offered', async () => {
   let requests = 0;
@@ -80,5 +113,7 @@ test('Sales session metadata survives validation while legacy sessions remain va
   assert.equal(sessionFields('sales', base).selection, undefined);
   const selection = { ...findApartment(sample)!, paymentMethod: 'own', method: 'address', catalogVersion: salesCatalog.version };
   assert.deepEqual(sessionFields('sales', { ...base, selection }).selection, selection);
+  const priced = { ...selection, ...findApartment({ projectId: '300019', building: '5', entrance: '17', floor: '6', apartment: '2' })! };
+  assert.deepEqual(sessionFields('sales', { ...base, selection: priced }).selection, priced);
   assert.throws(() => sessionFields('sales', { ...base, selection: { ...selection, method: 'invalid' } }));
 });

@@ -42,6 +42,20 @@ test('Only unavailable dependent options wait; loading or errors never lock loca
     assert.deepEqual([...entrance.options], options);
   }
 });
+test('Bineqedi selectors offer only sale-list buildings and the listed apartments on each floor', () => {
+  let address: SalesAddress = { ...emptyAddress, projectId: '300019' };
+  const props = { rowClassName: 'row', loading: false, error: '', onChange(field: keyof SalesAddress, value: string) { address = changeAddress(address, field, value); }, onFocus() {} };
+  const view = ui.render(<SalesAddressFields {...props} address={address} />);
+  const values = (label: string) => [...(view.getByLabelText(label) as HTMLSelectElement).options].map(o => o.value).filter(Boolean);
+  const choose = (label: string, value: string) => { ui.fireEvent.change(view.getByLabelText(label), { target: { value } }); view.rerender(<SalesAddressFields {...props} address={address} />); };
+  assert.equal(values('Bina nömrəsi').length, 22); assert.equal(values('Bina nömrəsi').includes('3'), false);
+  choose('Bina nömrəsi', '5'); choose('Giriş nömrəsi', '17');
+  assert.deepEqual(values('Mərtəbə nömrəsi'), ['6', '7', '8', '11', '12']);
+  choose('Mərtəbə nömrəsi', '6'); assert.deepEqual(values('Mənzil nömrəsi'), ['2', '3']);
+  choose('Mənzil nömrəsi', '2'); choose('Mərtəbə nömrəsi', '11');
+  assert.equal(address.apartment, ''); assert.deepEqual(values('Mənzil nömrəsi'), ['2', '3', '4']);
+  choose('Mərtəbə nömrəsi', '12'); assert.deepEqual(values('Mənzil nömrəsi'), ['1', '2', '3', '4']);
+});
 test('All four address selectors become usable immediately in every demo building and clear dependent choices', () => {
   let address: SalesAddress = { ...emptyAddress };
   const onChange = (field: keyof SalesAddress, value: string) => { address = changeAddress(address, field, value); };

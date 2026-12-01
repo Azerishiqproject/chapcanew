@@ -90,6 +90,7 @@ export function sessionFields(kind: SessionKind, input: Record<string, unknown>)
       result.selection = { paymentMethod: selection.paymentMethod, method: 'address' };
       for (const key of ['projectId', 'building', 'entrance', 'floor', 'apartment', 'catalogVersion']) result.selection[key] = text(selection[key], 80);
       for (const key of ['rooms', 'internalArea', 'externalArea', 'floorCount']) result.selection[key] = number(selection[key], 10000);
+      if (selection.price !== undefined) result.selection.price = number(selection.price, 1e9);
     }
   }
   return result;
