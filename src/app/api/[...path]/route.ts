@@ -91,7 +91,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (path[0] === 'sales' && path[1] === 'catalog' && path.length === 4 && method === 'GET') return json({ building: await salesBuilding(path[2], path[3]) });
 
     if (route === 'aim/runs' && method === 'POST') return json(await startAimRun(identity, await readBody(request)), 201);
-    if (route === 'aim/comparison' && method === 'GET') return json(await trainingComparison(identity, Number(request.nextUrl.searchParams.get('stage') || 1), request.nextUrl.searchParams.get('condition'), request.nextUrl.searchParams.get('protocol') || undefined));
+    if (route === 'aim/comparison' && method === 'GET') return json(await trainingComparison(identity, Number(request.nextUrl.searchParams.get('stage') || 1), request.nextUrl.searchParams.get('condition'), request.nextUrl.searchParams.get('protocol') || undefined, { from: request.nextUrl.searchParams.get('from') ?? '', to: request.nextUrl.searchParams.get('to') ?? '' }));
     if (route === 'aim/overview' && method === 'GET') {
       return json(await aimOverview(identity, emailAddress(request.nextUrl.searchParams.get('email'))));
     }

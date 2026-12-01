@@ -250,6 +250,27 @@ test('restored video-tempo games keep all admin metrics and compare separately f
   const legacy = await call('aim/comparison?stage=1', 'GET', undefined, adminCookie);
   assert.equal(legacy.data.rows.length, 2); assert.equal(legacy.data.rows[0].completedPlays, 1);
 });
+test('AIM detailed comparison rebuilds only runs starting inside the requested Baku interval', async () => {
+  const { db } = adminServices();
+  const runs = await db.collection('aimSessions').where('settings.training', '==', REFERENCE_PROTOCOL).get();
+  const originals = runs.docs.map(doc => ({ ref: doc.ref, startTime: doc.data().startTime }));
+  try {
+    for (const doc of runs.docs) await doc.ref.update({ startTime: Timestamp.fromDate(new Date(doc.data().email === 'student@example.com' ? '2026-12-01T12:00:59.999+04:00' : '2026-12-01T10:00:00+04:00')) });
+    const params = new URLSearchParams({ stage: '2', protocol: REFERENCE_PROTOCOL, from: '2026-12-01T12:00', to: '2026-12-01T12:00' });
+    const result = await call(`aim/comparison?${params}`, 'GET', undefined, adminCookie);
+    assert.equal(result.response.status, 200); assert.equal(result.data.rows.length, 1);
+    assert.equal(result.data.rows[0].email, 'student@example.com'); assert.equal(result.data.rows[0].completedPlays, 1);
+    assert.ok(result.data.rows[0].averageResponseMs > 0); assert.equal(result.data.groupMedianResponseMs, null);
+    assert.equal(JSON.stringify(result.data).includes('runtimeState'), false);
+    params.set('from', '2026-12-01T12:01'); params.set('to', '2026-12-01T13:00');
+    const empty = await call(`aim/comparison?${params}`, 'GET', undefined, adminCookie);
+    assert.equal(empty.response.status, 200); assert.equal(empty.data.rows.length, 0); assert.equal(empty.data.conditions.length, 0);
+    params.set('to', '2026-12-01T11:00');
+    assert.equal((await call(`aim/comparison?${params}`, 'GET', undefined, adminCookie)).response.status, 400);
+    params.set('from', '2026-02-30'); params.set('to', '');
+    assert.equal((await call(`aim/comparison?${params}`, 'GET', undefined, adminCookie)).response.status, 400);
+  } finally { for (const original of originals) await original.ref.update({ startTime: original.startTime }); }
+});
 test('sales address flow saves selected housing metadata with ownership and supports legacy sessions', async () => {
   const cookie = cookieFrom((await call('auth/login', 'POST', { email: 'student@example.com', password })).response, USER_COOKIE);
   assert.equal((await call('sales/catalog/300016/2')).response.status, 401);

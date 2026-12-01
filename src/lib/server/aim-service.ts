@@ -1,3 +1,5 @@
+import { inAnalyticsPeriod, validAnalyticsPeriod, type AnalyticsPeriod } from '../analytics-period';
+import { timestampMs } from '../captcha-analytics';
 import { AggregateField, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { adminServices } from './firebase-admin';
 import { ApiError, digest, text } from './security';
@@ -97,13 +99,27 @@ export async function appendAimEvents(identity: Identity, runId: string, input: 
   });
   return { ok: true, nextBatchIndex: batchIndex + 1 };
 }
-export async function trainingComparison(identity: Identity, level: number, condition: string | null, protocol: string = TRAINING_PROTOCOL) {
+export async function trainingComparison(identity: Identity, level: number, condition: string | null, protocol: string = TRAINING_PROTOCOL, period: AnalyticsPeriod = { from: '', to: '' }) {
   requireAdmin(identity);
+  if (!validAnalyticsPeriod(period)) throw new ApiError(400, 'Geçersiz tarih aralığı.');
   if (![TRAINING_PROTOCOL, REFERENCE_PROTOCOL, LEGACY_REFERENCE_PROTOCOL].includes(protocol)) throw new ApiError(400, 'Geçersiz karşılaştırma türü.');
   if (!Number.isInteger(level) || level < 1 || level > (isReferenceProtocol(protocol) ? 3 : 5)) throw new ApiError(400, 'Geçersiz kademe.');
   const { db } = adminServices();
   const snapshot = await db.collection('aimComparison').where('protocol', '==', protocol).get();
-  const all = snapshot.docs.map((doc) => doc.data() as TrainingCohort);
+  let all = snapshot.docs.map((doc) => doc.data() as TrainingCohort);
+  if (period.from || period.to) {
+    // Lifetime cohort totals cannot be sliced by date. Rebuild from every matching run.
+    const runs = await db.collection('aimSessions').where('settings.training', '==', protocol).select('userId', 'email', 'status', 'comparable', 'startTime', 'createdAt', 'comparisonCondition', 'environment', 'runtimeState.stages', 'maxLevel').get();
+    const filtered = runs.docs.map(doc => ({ id: doc.id, data: doc.data(), startMs: timestampMs(doc.data().startTime) || timestampMs(doc.data().createdAt) })).filter(row => row.data.status === 'completed' && row.data.comparable === true && inAnalyticsPeriod(row.startMs, period)).sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
+    const groups = new Map<string, TrainingCohort>();
+    for (const { id, data, startMs } of filtered) {
+      const original = all.find(cohort => cohort.userId === data.userId && cohort.conditionKey === data.comparisonCondition);
+      if (!original || !Array.isArray(data.runtimeState?.stages) || data.runtimeState.stages.length < 5) continue;
+      const key = JSON.stringify([original.userId, original.conditionKey]);
+      groups.set(key, mergeTrainingRun(groups.get(key) ?? null, original, { id, atMs: startMs, maxLevel: data.maxLevel, stages: data.runtimeState.stages }));
+    }
+    all = [...groups.values()];
+  }
   const ids = [...new Set(all.map((data) => data.userId))];
   const existing = ids.length ? await db.getAll(...ids.map((id) => db.collection('users').doc(id))) : [];
   const active = new Set(existing.filter((doc) => doc.exists).map((doc) => doc.id));

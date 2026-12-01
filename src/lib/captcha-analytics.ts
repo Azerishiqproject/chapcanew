@@ -1,3 +1,4 @@
+import { inAnalyticsPeriod } from './analytics-period';
 import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { CAPTCHA_LABELS, conditionLabel, type CaptchaQuestion } from './captcha-metrics';
 export type AnalyticsSource = 'training' | 'sales';
@@ -38,7 +39,7 @@ export function normalizeCaptchaRun(id: string, source: AnalyticsSource, raw: Re
 const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baku', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const bakuDay = (at: number) => dayFormatter.format(at);
 export function filterCaptchaRuns(runs: CaptchaRun[], filters: CaptchaFilters, ignoreScenario = false) {
-  return runs.filter(run => (filters.source === 'all' || run.source === filters.source) && (!filters.email || run.email === filters.email) && (filters.count === 'all' || run.plannedCount === Number(filters.count)) && run.protocol === filters.protocol && (filters.status === 'all' || run.status === filters.status) && (!filters.from || bakuDay(run.startMs) >= filters.from) && (!filters.to || bakuDay(run.startMs) <= filters.to) && (ignoreScenario || filters.scenario === 'all' || run.scenario === filters.scenario) && (filters.type === 'all' || run.plan.includes(filters.type) || run.questions.some(q => q.type === filters.type)) && (filters.condition === 'all' || run.questions.some(q => (filters.type === 'all' || q.type === filters.type) && q.conditions.length === 1 && q.conditions[0] === filters.condition)));
+  return runs.filter(run => (filters.source === 'all' || run.source === filters.source) && (!filters.email || run.email === filters.email) && (filters.count === 'all' || run.plannedCount === Number(filters.count)) && run.protocol === filters.protocol && (filters.status === 'all' || run.status === filters.status) && inAnalyticsPeriod(run.startMs, filters) && (ignoreScenario || filters.scenario === 'all' || run.scenario === filters.scenario) && (filters.type === 'all' || run.plan.includes(filters.type) || run.questions.some(q => q.type === filters.type)) && (filters.condition === 'all' || run.questions.some(q => (filters.type === 'all' || q.type === filters.type) && q.conditions.length === 1 && q.conditions[0] === filters.condition)));
 }
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 export function quantile(values: number[], fraction: number): number | null { if (!values.length) return null; const sorted = [...values].sort((a, b) => a - b); return fraction === .5 && sorted.length % 2 === 0 ? (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2 : sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)]; }
@@ -62,5 +63,5 @@ export function captchaReport(runs: CaptchaRun[], filters: CaptchaFilters) {
   const counts = grouped(filtered, run => run.plannedCount).sort((a, b) => (a[0] ?? -1) - (b[0] ?? -1)).map(([count, rows]) => ({ count, ...captchaMetrics(rows, filters) }));
   const users = grouped(filtered, run => run.email).map(([email, rows]) => ({ email, name: rows[0].name, ...captchaMetrics(rows, filters) }));
   const trend = grouped(filtered, run => bakuDay(run.startMs)).sort((a, b) => a[0].localeCompare(b[0])).map(([day, rows]) => ({ day, ...captchaMetrics(rows, filters) }));
-  return { summary: captchaMetrics(filtered, filters), runs: filtered.sort((a, b) => b.startMs - a.startMs || a.id.localeCompare(b.id)), scenarios, types, counts, users, trend, legacyCount: runs.filter(run => run.protocol === 'legacy' && (!filters.email || run.email === filters.email) && (filters.source === 'all' || run.source === filters.source)).length };
+  return { summary: captchaMetrics(filtered, filters), runs: filtered.sort((a, b) => b.startMs - a.startMs || a.id.localeCompare(b.id)), scenarios, types, counts, users, trend, legacyCount: runs.filter(run => run.protocol === 'legacy' && inAnalyticsPeriod(run.startMs, filters) && (!filters.email || run.email === filters.email) && (filters.source === 'all' || run.source === filters.source)).length };
 }

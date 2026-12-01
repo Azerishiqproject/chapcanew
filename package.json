@@ -13,7 +13,7 @@
     "test:captcha": "tsx --test tests/captcha.test.ts tests/captcha-components.test.tsx",
     "test:sales": "tsx --test tests/sales.test.ts tests/sales-telemetry.test.ts tests/sales-components.test.tsx",
     "test:aim": "tsx --test tests/aim.test.ts tests/aim-audio.test.ts tests/aim-training.test.ts tests/aim-direct.test.ts tests/aim-viewport.test.ts",
-    "test:analytics": "tsx --test tests/captcha-analytics.test.ts tests/captcha-analytics-components.test.tsx tests/player-comparison.test.ts tests/coach-rankings.test.ts tests/coach-dashboard.test.tsx",
+    "test:analytics": "tsx --test tests/analytics-period.test.ts tests/captcha-analytics.test.ts tests/captcha-analytics-components.test.tsx tests/player-comparison.test.ts tests/coach-rankings.test.ts tests/coach-dashboard.test.tsx",
     "test:training": "tsx --test tests/training-plan.test.ts tests/training-components.test.tsx"
   },
   "dependencies": {

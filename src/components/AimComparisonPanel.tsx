@@ -7,9 +7,10 @@ import { getTrainingComparison, type TrainingComparison } from '@/lib/aimSession
 import { TRAINING_STAGES, TRAINING_PROTOCOL, REFERENCE_PROTOCOL, LEGACY_REFERENCE_PROTOCOL, isReferenceProtocol, REFERENCE_PHASES } from '@/lib/aim-training';
 import { aimMs } from './AimSessionDetails';
 import { errorMessage } from '@/lib/api-client';
+import type { AnalyticsPeriod } from '@/lib/analytics-period';
 
 const deviceName = (name: string) => name === 'touch' ? 'Dokunmatik' : name === 'touchpad' ? 'Touchpad' : 'Mouse';
-export default function AimComparisonPanel() {
+export default function AimComparisonPanel({ period }: { period?: AnalyticsPeriod }) {
   const [protocol, setProtocol] = useState<string>(REFERENCE_PROTOCOL);
   const stages = isReferenceProtocol(protocol) ? REFERENCE_PHASES : TRAINING_STAGES;
   const [stage, setStage] = useState(1), [condition, setCondition] = useState('');
@@ -17,15 +18,17 @@ export default function AimComparisonPanel() {
   const [error, setError] = useState<string | null>(null), [loading, setLoading] = useState(true);
   const [sort, setSort] = useState<'name' | 'response' | 'accuracy' | 'path'>('name');
   const requestVersion = useRef(0);
+  const from = period?.from ?? '', to = period?.to ?? '';
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
+    setLoading(true); setData(null);
     try {
-      const result = await getTrainingComparison(stage, condition, protocol);
+      const result = await getTrainingComparison(stage, condition, protocol, { from, to });
       if (version === requestVersion.current) { setData(result); setError(null); }
     }
     catch (cause) { if (version === requestVersion.current) setError(errorMessage(cause)); }
     finally { if (version === requestVersion.current) setLoading(false); }
-  }, [stage, condition, protocol]);
+  }, [stage, condition, protocol, from, to]);
   const cancelPending = useCallback(() => { requestVersion.current++; }, []);
   useEffect(() => { void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 30000); return () => { clearInterval(timer); cancelPending(); }; }, [load, cancelPending]);
   const rows = useMemo(() => [...(data?.rows || [])].sort((a, b) => sort === 'response'
@@ -40,7 +43,7 @@ export default function AimComparisonPanel() {
       <div className="flex flex-wrap items-end gap-4 rounded-2xl border border-white/10 bg-[#0d2535] p-5">
         <label className="flex min-w-44 flex-col gap-2 text-xs text-[#93adbe]">Oyun akışı<select aria-label="Karşılaştırma oyun akışı" value={protocol} onChange={(event) => { setLoading(true); setProtocol(event.target.value); setData(null); setStage(1); setCondition(''); }} className="rounded-lg border border-white/10 bg-[#071b29] p-3 text-white"><option value={REFERENCE_PROTOCOL}>Direct Aim · 48px</option><option value={LEGACY_REFERENCE_PROTOCOL}>Önceki Direct Aim · 60px</option><option value={TRAINING_PROTOCOL}>Önceki kademeli kayıtlar</option></select></label>
         <label className="flex min-w-40 flex-col gap-2 text-xs text-[#93adbe]">{isReferenceProtocol(protocol) ? 'Tempo bölümü' : 'Kademe'}<select aria-label="Karşılaştırma kademesi" value={stage} onChange={(event) => { setLoading(true); setStage(Number(event.target.value)); }} className="rounded-lg border border-white/10 bg-[#071b29] p-3 text-white">{stages.map((item) => <option key={item.level} value={item.level}>{item.level} · {item.name}</option>)}</select></label>
-        <label className="flex min-w-64 flex-1 flex-col gap-2 text-xs text-[#93adbe]">Aygıt ve oyun alanı<select aria-label="Karşılaştırma koşulu" value={condition || data?.condition || ''} onChange={(event) => { setLoading(true); setCondition(event.target.value); }} className="rounded-lg border border-white/10 bg-[#071b29] p-3 text-white">{!data?.conditions.length && <option value="">Henüz uygun kayıt yok</option>}{data?.conditions.map((item) => <option key={item.key} value={item.key}>{deviceName(item.inputDevice)} · {item.key.split(':')[1].replace('x', ' × ')} · {item.players} oyuncu</option>)}</select></label>
+        <label className="flex min-w-64 flex-1 flex-col gap-2 text-xs text-[#93adbe]">Aygıt ve oyun alanı<select aria-label="Karşılaştırma koşulu" value={data?.conditions.some(item => item.key === condition) ? condition : data?.condition || ''} onChange={(event) => { setLoading(true); setCondition(event.target.value); }} className="rounded-lg border border-white/10 bg-[#071b29] p-3 text-white">{!data?.conditions.length && <option value="">Henüz uygun kayıt yok</option>}{data?.conditions.map((item) => <option key={item.key} value={item.key}>{deviceName(item.inputDevice)} · {item.key.split(':')[1].replace('x', ' × ')} · {item.players} oyuncu</option>)}</select></label>
         <label className="flex min-w-44 flex-col gap-2 text-xs text-[#93adbe]">Sırala<select aria-label="Karşılaştırma sıralaması" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)} className="rounded-lg border border-white/10 bg-[#071b29] p-3 text-white"><option value="name">Oyuncu adı</option><option value="response">Hedefe erişim süresi</option><option value="accuracy">Tıklama doğruluğu</option><option value="path">Mouse yol verimi</option></select></label>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

@@ -34,8 +34,8 @@ export interface TrainingComparison {
   conditions: { key: string; players: number; inputDevice: string }[];
   groupMedianResponseMs: number | null; rows: TrainingComparisonRow[];
 }
-export async function getTrainingComparison(stage = 1, condition = '', protocol: string = REFERENCE_PROTOCOL) {
-  return api<TrainingComparison>(`aim/comparison?${new URLSearchParams({ stage: String(stage), protocol, ...(condition ? { condition } : {}) })}`);
+export async function getTrainingComparison(stage = 1, condition = '', protocol: string = REFERENCE_PROTOCOL, period = { from: '', to: '' }) {
+  return api<TrainingComparison>(`aim/comparison?${new URLSearchParams({ stage: String(stage), protocol, ...(condition ? { condition } : {}), ...(period.from ? { from: period.from } : {}), ...(period.to ? { to: period.to } : {}) })}`);
 }
 
 export interface AimOverview {

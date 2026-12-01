@@ -1,4 +1,5 @@
-import { type CaptchaRun, quantile, bakuDay } from './captcha-analytics';
+import { inAnalyticsPeriod } from './analytics-period';
+import { type CaptchaRun, quantile } from './captcha-analytics';
 export interface AimRankingRun {
   id: string; email: string; name: string; startMs: number; status: string; hits: number; misses: number;
   durationMs: number; group: string; groupLabel: string; eligible: boolean;
@@ -7,7 +8,7 @@ export interface RankingFilters { from: string; to: string; minRuns: number; sea
 export interface RankingGroup { key: string; label: string; players: number; runs: number }
 export interface AimRankingRow { email: string; name: string; runs: number; aborted: number; averageHits: number; bestHits: number; accuracy: number | null; rank: number | null }
 export interface SalesRankingRow { email: string; name: string; runs: number; completed: number; aborted: number; open: number; unmeasured: number; meanMs: number | null; medianMs: number | null; bestMs: number | null; captchaMs: number | null; incorrect: number; firstTryRate: number | null; completionRate: number | null; rank: number | null }
-export const inPeriod = (at: number, f: RankingFilters) => (!f.from || bakuDay(at) >= f.from) && (!f.to || bakuDay(at) <= f.to);
+export const inPeriod = inAnalyticsPeriod;
 const grouped = <T,>(items: T[], key: (item: T) => string) => { const groups = new Map<string, T[]>(); for (const item of items) { const k = key(item); const rows = groups.get(k); if (rows) rows.push(item); else groups.set(k, [item]); } return groups; };
 function contexts<T extends { email: string }>(items: T[], key: (r: T) => string, label: (r: T) => string): RankingGroup[] {
   return [...grouped(items, key)].map(([key, rows]) => ({ key, label: label(rows[0]), players: new Set(rows.map(r => r.email)).size, runs: rows.length })).sort((a, b) => b.players - a.players || b.runs - a.runs || a.key.localeCompare(b.key));

@@ -1,0 +1,12 @@
+'use client';
+import { CalendarRange } from 'lucide-react';
+import { analyticsPreset, validAnalyticsPeriod, type AnalyticsPeriod } from '@/lib/analytics-period';
+
+export default function AnalyticsPeriodPicker({ value, onChange }: { value: AnalyticsPeriod; onChange: (period: AnalyticsPeriod) => void }) {
+  const input = 'mt-2 w-full min-w-0 rounded-xl border border-white/15 bg-[#13272e] px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-300 [color-scheme:dark]';
+  return <section aria-label="Analiz tarix aralığı" className="space-y-4 rounded-2xl border border-emerald-300/25 bg-emerald-300/[.04] p-5">
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold text-emerald-200"><CalendarRange size={19} />Analiz üçün tarix və saat aralığı</h2><div className="flex flex-wrap gap-2">{([{ days: 1, label: 'Bu gün' }, { days: 7, label: 'Son 7 gün' }, { days: 30, label: 'Son 30 gün' }, { days: null, label: 'Bütün tarixlər' }] as const).map(({ days, label }) => <button key={label} type="button" onClick={() => onChange(analyticsPreset(days))} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/10">{label}</button>)}</div></div>
+    <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm text-slate-300">Başlanğıc tarixi və saatı<input aria-label="Analiz başlanğıcı" type="datetime-local" max={value.to ? value.to.length === 10 ? value.to + 'T23:59' : value.to : undefined} className={input} value={value.from.length === 10 ? value.from + 'T00:00' : value.from} onChange={e => onChange({ ...value, from: e.target.value })} /></label><label className="text-sm text-slate-300">Bitiş tarixi və saatı<input aria-label="Analiz bitişi" type="datetime-local" min={value.from ? value.from.length === 10 ? value.from + 'T00:00' : value.from : undefined} className={input} value={value.to.length === 10 ? value.to + 'T23:59' : value.to} onChange={e => onChange({ ...value, to: e.target.value })} /></label></div>
+    {!validAnalyticsPeriod(value) ? <p role="alert" className="text-sm text-red-200">Bitiş başlanğıcdan əvvəl ola bilməz. Tarix aralığını düzəldin.</p> : <p className="text-sm text-slate-400">{value.from || value.to ? `${(value.from || 'Əvvəldən').replace('T', ' ')} — ${(value.to || 'Sonadək').replace('T', ' ')}` : 'Bütün tarixlər seçilib.'} · Bakı vaxtı. Yalnız bu aralıqda başlayan turlar hesablanır.</p>}
+  </section>;
+}

@@ -42,3 +42,27 @@ test('Sales initially opens the count with actual activity and shows all four-CA
   assert.equal((view.getByLabelText('Tur CAPTCHA sayı') as HTMLSelectElement).value, '4');
   assert.equal((view.getByLabelText('Analitika tur vəziyyəti') as HTMLSelectElement).value, 'all');
 });
+
+test('One Baku date/time range filters counts, rankings and detailed reports across categories', async context => {
+  const early = Date.parse('2026-12-01T10:00:00+04:00'), late = Date.parse('2026-12-01T12:00:00+04:00');
+  const aim = ['Ali', 'Veli'].flatMap(name => Array.from({ length: 3 }, (_, i) => ({ id: name + i, email: `${name}@example.com`, name, hits: 100, misses: 0, durationMs: 10000, status: 'completed', eligible: true, group: 'same', groupLabel: 'Direct Aim', startMs: name === 'Ali' ? early : late })));
+  const runs = ['sales', 'training'].flatMap(source => ['Ali', 'Veli'].map(name => normalizeCaptchaRun(`${source}-${name}`, source as 'sales' | 'training', { email: `${name}@example.com`, startTime: name === 'Ali' ? early : late, status: 'completed', metricsVersion: 2, totalDuration: 20000, ...(source === 'sales' ? { captchaConfig: { plan: [{ type: 'number' }, { type: 'number' }] } } : { plan: ['number', 'number'] }), captchaQuestions: [0, 1].map(index => ({ index, type: 'number', activeMs: 2000, attempts: 1, incorrect: 0, completed: true, conditions: ['standard:6'] })) }, name)));
+  let reads = 0; context.mock.method(globalThis, 'fetch', async (url: string) => { reads++; return Response.json({ runs: url.includes('coach/aim') ? aim : runs, generatedAt: Date.now() }); });
+  const view = ui.render(<CoachDashboard initial="sales" />);
+  await ui.waitFor(() => assert.ok(view.queryByRole('link', { name: 'Ali' })));
+  ui.fireEvent.change(view.getByLabelText('Analiz başlanğıcı'), { target: { value: '2026-12-01T11:00' } });
+  ui.fireEvent.change(view.getByLabelText('Analiz bitişi'), { target: { value: '2026-12-01T13:00' } });
+  assert.equal(view.queryByRole('link', { name: 'Ali' }), null); assert.ok(view.getByRole('link', { name: 'Veli' }));
+  assert.ok(view.getByRole('button', { name: /^2 CAPTCHA · 1 tur/ }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Ətraflı analiz və hər turun qeydləri' }));
+  ui.fireEvent.click(view.getByRole('button', { name: /Tur və CAPTCHA detalları/ }));
+  assert.ok(view.getByRole('button', { name: /Veli.*Satış demosu/ })); assert.equal(view.queryByRole('button', { name: /Ali.*Satış demosu/ }), null);
+  ui.fireEvent.click(view.getByRole('button', { name: /CAPTCHA təlimi/ }));
+  assert.ok(view.getByText(/2 ölçülən həll/));
+  ui.fireEvent.click(view.getByRole('button', { name: /Tur və CAPTCHA detalları/ }));
+  assert.ok(view.getByRole('button', { name: /Veli.*Antrenman/ })); assert.equal(view.queryByRole('button', { name: /Ali.*Antrenman/ }), null);
+  ui.fireEvent.click(view.getByRole('button', { name: /^AIM/ }));
+  assert.equal(view.queryByRole('link', { name: 'Ali' }), null); assert.ok(view.getByRole('link', { name: 'Veli' }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Bütün tarixlər' }));
+  assert.ok(view.getByRole('link', { name: 'Ali' })); assert.equal(reads, 2);
+});
