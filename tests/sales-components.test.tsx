@@ -175,7 +175,9 @@ test('Players can see and refresh their own daily demo count, with honest errors
   assert.equal(view.queryByText('demo turu'), null);
   ui.fireEvent.click(view.getByRole('button', { name: 'Günlük demo sayını yenilə' }));
   await ui.waitFor(() => assert.ok(view.queryByText('4')));
-  assert.equal(view.queryByRole('alert'), null); assert.equal(view.getByRole('button').textContent, '4'); assert.equal(view.queryByRole('heading'), null);
+  assert.equal(view.queryByRole('alert'), null); assert.equal(view.getByRole('group', { name: 'Oynanan demo sayı' }).textContent, 'Oynanan4'); assert.equal(view.queryByRole('heading'), null);
+  assert.equal(view.getByRole('group', { name: 'Tamamlanan demo sayı' }).textContent, 'Tamamlanan2');
+  assert.equal(view.getByRole('group', { name: 'Yarım qalan demo sayı' }).textContent, 'Yarım qalan2');
   ui.fireEvent.click(view.getByRole('button', { name: 'Günlük demo sayını yenilə' }));
   await ui.waitFor(() => assert.ok(view.queryByText('5')));
 });
@@ -189,7 +191,7 @@ test('An open demo page clears yesterday and reloads the new daily count at Baku
   });
   let view!: ReturnType<typeof ui.render>;
   await ui.act(async () => { view = ui.render(<DailyDemoCounter />); });
-  assert.equal(view.getByRole('button').textContent, '8');
+  assert.equal(view.getByRole('group', { name: 'Oynanan demo sayı' }).textContent, 'Oynanan8');
   await ui.act(async () => { context.mock.timers.tick(2000); });
-  assert.equal(reads, 2); assert.equal(view.getByRole('button').textContent, '0');
+  assert.equal(reads, 2); assert.equal(view.getByRole('group', { name: 'Oynanan demo sayı' }).textContent, 'Oynanan0');
 });

@@ -58,7 +58,7 @@ const Header: React.FC = () => (
         <span className="text-[10px] font-bold tracking-widest text-[#004a32] mt-0.5">MİDA</span>
       </div>
     </div>
-    <div className="flex items-center gap-3 sm:gap-6">
+    <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-6">
       <DailyDemoCounter />
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden border-2 border-gray-100">

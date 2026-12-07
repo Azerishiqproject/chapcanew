@@ -31,8 +31,10 @@ export default function DailyDemoCounter() {
   }, [reload]);
 
   return <span className="inline-flex shrink-0 items-center">
-    <button type="button" aria-label="Günlük demo sayını yenilə" aria-busy={!stats && !error} onClick={() => setReload(value => value + 1)} className={`min-w-10 rounded-full px-3 py-1.5 text-lg font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-[#00965e] ${error ? 'bg-red-50 text-red-600' : 'bg-[#00965e]/10 text-[#007a4d] hover:bg-[#00965e]/15'}`}>
-      <span aria-live="polite" aria-atomic="true">{stats?.started ?? '—'}</span>
+    <button type="button" aria-label="Günlük demo sayını yenilə" aria-busy={!stats && !error} onClick={() => setReload(value => value + 1)} className={`flex items-center gap-3 rounded-lg px-2 py-1 text-center focus-visible:outline-2 focus-visible:outline-[#00965e] sm:gap-4 ${error ? 'bg-red-50 text-red-600' : 'text-[#007a4d] hover:bg-[#00965e]/5'}`}>
+      <span role="group" aria-label="Oynanan demo sayı" className="flex flex-col gap-0.5"><span className="whitespace-nowrap text-[10px] font-medium text-gray-500 sm:text-xs">Oynanan</span><strong aria-live="polite" className="text-lg tabular-nums">{stats?.started ?? '—'}</strong></span>
+      <span role="group" aria-label="Tamamlanan demo sayı" className="flex flex-col gap-0.5"><span className="whitespace-nowrap text-[10px] font-medium text-gray-500 sm:text-xs">Tamamlanan</span><strong aria-live="polite" className="text-lg tabular-nums">{stats?.completed ?? '—'}</strong></span>
+      <span role="group" aria-label="Yarım qalan demo sayı" className="flex flex-col gap-0.5"><span className="whitespace-nowrap text-[10px] font-medium text-gray-500 sm:text-xs">Yarım qalan</span><strong aria-live="polite" className="text-lg tabular-nums">{stats ? stats.aborted + stats.inProgress : '—'}</strong></span>
     </button>
     {error && <span role="alert" className="sr-only">Demo sayını yeniləmək olmadı. Sayın üzərinə basaraq təkrar yoxlayın.</span>}
   </span>;
