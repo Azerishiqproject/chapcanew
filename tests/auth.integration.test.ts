@@ -1,3 +1,4 @@
+import { dailySalesWindow } from '../src/lib/daily-sales';
 import { salesActions, numbered, distributedSalesActions } from './helpers/sales';
 import { captchaPlan, captchaStage, CaptchaSequence, SALES_CHECKPOINTS } from '../src/lib/sales-flow';
 import test, { before, after } from 'node:test';
@@ -523,6 +524,31 @@ test('Server averages drop >50% high samples while preserving scores, totals and
   assert.equal(sales.averageCaptchaPerSolveMs, 10000); assert.equal(sales.captchaTypes.number.averageSolveMs, 10000); assert.equal(sales.totalCorrect, 4);
   const history = (await call(`sessions/sales?email=${email}`, 'GET', undefined, adminCookie)).data;
   assert.equal(history.sessions.length, 4); assert.ok(history.sessions.some((row: { totalDuration: number }) => row.totalDuration === 100000));
+});
+test('Daily demo counts are private, cover every run and use inclusive/exclusive Baku midnight bounds', async () => {
+  const email = 'daily-count@example.com';
+  const created = await call('users', 'POST', { email, name: 'Daily Counter', password }, adminCookie);
+  const cookie = cookieFrom((await call('auth/login', 'POST', { email, password })).response, USER_COOKIE);
+  assert.equal((await call('sales/daily')).response.status, 401);
+  const empty = await call('sales/daily', 'GET', undefined, cookie);
+  assert.equal(empty.response.status, 200); assert.equal(empty.data.started, 0);
+  const { start, end, day } = dailySalesWindow(), { db } = adminServices();
+  for (let i = 0; i < 27; i++) await db.collection('salesSessions').doc(`daily-count-${i}`).set({ email, createdAt: Timestamp.fromMillis(start + i * 1000), status: i < 20 ? 'completed' : i < 23 ? 'aborted' : 'playing', privateField: 'DO-NOT-RETURN' });
+  await db.collection('salesSessions').doc('daily-before').set({ email, createdAt: Timestamp.fromMillis(start - 1), status: 'completed' });
+  await db.collection('salesSessions').doc('daily-next-day').set({ email, createdAt: Timestamp.fromMillis(end), status: 'completed' });
+  await db.collection('salesSessions').doc('daily-last-millisecond').set({ email, createdAt: Timestamp.fromMillis(end - 1) });
+  await db.collection('salesSessions').doc('daily-someone-else').set({ email: 'someone-else@example.com', createdAt: Timestamp.fromMillis(start), status: 'completed' });
+  const result = await call('sales/daily?email=someone-else@example.com', 'GET', undefined, cookie);
+  assert.deepEqual(result.data, { day, resetAt: end, started: 28, completed: 21, aborted: 3, inProgress: 4 });
+  assert.match(result.response.headers.get('cache-control') ?? '', /no-store/);
+  assert.equal(JSON.stringify(result.data).includes('DO-NOT-RETURN'), false);
+  const uid = created.data.user.id;
+  await call(`captcha-settings/${uid}`, 'PUT', { enabled: false, requiredCount: 1, allowedTypes: ['number'], dateConfig: { todayDate: '', birthDate: '' }, personalConfig: { fin: '', religion: '', favoriteCar: '' } }, cookie);
+  const body = { clientRunId: 'daily-counter-idempotent-0001', metricsVersion: 2, plan: [] };
+  assert.equal((await call('sales/runs', 'POST', body, cookie)).response.status, 201);
+  assert.equal((await call('sales/runs', 'POST', body, cookie)).response.status, 201);
+  const after = (await call('sales/daily', 'GET', undefined, cookie)).data;
+  assert.equal(after.started, 29); assert.equal(after.inProgress, 5); assert.equal(after.completed, 21);
 });
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();

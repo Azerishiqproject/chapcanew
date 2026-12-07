@@ -1,6 +1,6 @@
 import { captchaAnalytics } from '@/lib/server/captcha-analytics';
 import { aimRankingData } from '@/lib/server/coach-rankings';
-import { startSalesRun, appendSalesEvents, salesRunEvents, salesOverview, publicSalesSession } from '@/lib/server/sales-service';
+import { startSalesRun, appendSalesEvents, salesRunEvents, salesOverview, dailySalesStats, publicSalesSession } from '@/lib/server/sales-service';
 import { resolveCaptchaSettings } from '@/lib/captcha-config';
 import { salesBuilding } from '@/lib/server/sales-catalog';
 import { NextRequest, NextResponse } from 'next/server';
@@ -82,6 +82,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (route === 'coach/aim' && method === 'GET') return json(await aimRankingData(identity));
 
     if (route === 'sales/runs' && method === 'POST') return json(await startSalesRun(identity, await readBody(request)), 201);
+    if (route === 'sales/daily' && method === 'GET') return json(await dailySalesStats(identity));
     if (route === 'sales/overview' && method === 'GET') return json(await salesOverview(identity, emailAddress(request.nextUrl.searchParams.get('email'))));
     if (path[0] === 'sales' && path[1] === 'runs' && path[3] === 'events' && path.length === 4) {
       const id = documentId(path[2]);

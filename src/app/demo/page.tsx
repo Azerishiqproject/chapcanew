@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppSelector } from '@/store/hooks';
 import CaptchaSettingsPanel, { type SettingsStatus } from '@/components/CaptchaSettingsPanel';
+import DailyDemoCounter from '@/components/sales/DailyDemoCounter';
 import {
   LogOut,
   RefreshCw,
@@ -299,6 +300,7 @@ const DemoContent: React.FC = () => {
         <div className="max-w-[1600px] mx-auto">
           <div className="flex flex-col lg:flex-row gap-8">
             <div className="lg:w-2/3">
+              <DailyDemoCounter />
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {cards.map((card, idx) => {
                   const handleClick =

@@ -1,6 +1,7 @@
 import { salesBuilding } from './sales-catalog';
 import { changeAddress, emptyAddress, findApartment, type SalesAddress, type CatalogBuilding } from '../sales-catalog';
-import { Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
+import { FieldPath, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
+import { dailySalesWindow, type DailySalesStats } from '../daily-sales';
 import { adminServices } from './firebase-admin';
 import { ApiError, digest, record, text } from './security';
 import { requireAdmin, requireOwner, type Identity } from './session';
@@ -102,4 +103,17 @@ export async function salesOverview(identity: Identity, email: string) {
   requireAdmin(identity);
   const rows = await adminServices().db.collection('salesSessions').where('email', '==', email).select('email', 'project', 'captchaConfig.plan', 'captchaConfig.stepWaitSeconds', 'captchaQuestions', 'metricsVersion', 'schemaVersion', 'status', 'totalDuration', 'step1Duration', 'step2Duration', 'captchaDuration', 'correctCaptchas', 'incorrectCaptchas', 'phaseDurations', 'captchaTypes', 'searches', 'resets', 'backCount', 'catalogErrors').get();
   return summarizeSalesSessions(rows.docs.map(doc => doc.data()));
+}
+export async function dailySalesStats(identity: Identity): Promise<DailySalesStats> {
+  const { day, start, end } = dailySalesWindow();
+  const rows = await adminServices().db.collection('salesSessions')
+    .where('email', '==', identity.email)
+    .where('createdAt', '>=', Timestamp.fromMillis(start))
+    .where('createdAt', '<', Timestamp.fromMillis(end))
+    .orderBy('createdAt', 'desc').orderBy(FieldPath.documentId(), 'desc')
+    .select('status').get();
+  const statuses = rows.docs.map(doc => doc.data().status);
+  const completed = statuses.filter(status => !status || status === 'completed').length;
+  const aborted = statuses.filter(status => status === 'aborted').length;
+  return { day, resetAt: end, started: rows.size, completed, aborted, inProgress: rows.size - completed - aborted };
 }

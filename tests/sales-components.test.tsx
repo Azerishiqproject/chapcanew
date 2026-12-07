@@ -1,3 +1,5 @@
+import DailyDemoCounter from '../src/components/sales/DailyDemoCounter';
+import { dailySalesWindow } from '../src/lib/daily-sales';
 import test, { before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
@@ -158,4 +160,36 @@ test('Disabling the step wait opens every selected step immediately and re-enabl
   for (const step of ['project', 'payment', 'method', 'search', 'project']) { view.rerender(<Gate step={step} wait={0} />); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, false); assert.equal(view.getByRole('button').textContent, 'Növbəti (0)'); }
   view.rerender(<Gate step="project" wait={5} />); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, true);
   now += 5000; ui.act(() => context.mock.timers.tick(5000)); assert.equal((view.getByRole('button') as HTMLButtonElement).disabled, false);
+});
+
+test('Players can see and refresh their own daily demo count, with honest errors and retry', async context => {
+  let reads = 0;
+  context.mock.method(globalThis, 'fetch', async (path: string) => {
+    assert.equal(path, '/api/sales/daily'); reads++;
+    if (reads === 1) throw new Error('offline');
+    const { day, end } = dailySalesWindow();
+    return Response.json({ day, resetAt: end, started: reads === 2 ? 4 : 5, completed: 2, aborted: 1, inProgress: reads === 2 ? 1 : 2 });
+  });
+  const view = ui.render(<DailyDemoCounter />);
+  await ui.waitFor(() => assert.ok(view.getByRole('alert')));
+  assert.equal(view.queryByText('demo turu'), null);
+  ui.fireEvent.click(view.getByRole('button', { name: 'Günlük demo sayını yenilə' }));
+  await ui.waitFor(() => assert.ok(view.queryByText('4')));
+  assert.equal(view.queryByRole('alert'), null); assert.ok(view.getByText('Tamamlanan:', { exact: false }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Günlük demo sayını yenilə' }));
+  await ui.waitFor(() => assert.ok(view.queryByText('5')));
+});
+test('An open demo page clears yesterday and reloads the new daily count at Baku midnight', async context => {
+  const beforeMidnight = Date.parse('2026-12-06T19:59:58Z');
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: beforeMidnight });
+  let reads = 0;
+  context.mock.method(globalThis, 'fetch', async () => {
+    reads++; const { day, end } = dailySalesWindow();
+    return Response.json({ day, resetAt: end, started: reads === 1 ? 8 : 0, completed: reads === 1 ? 8 : 0, aborted: 0, inProgress: 0 });
+  });
+  let view!: ReturnType<typeof ui.render>;
+  await ui.act(async () => { view = ui.render(<DailyDemoCounter />); });
+  assert.ok(view.getByText('8', { selector: 'p' }));
+  await ui.act(async () => { context.mock.timers.tick(2000); });
+  assert.equal(reads, 2); assert.equal(view.queryByText('8', { selector: 'p' }), null); assert.ok(view.getByText('0', { selector: 'p' }));
 });

@@ -1,3 +1,4 @@
+import { dailySalesWindow } from '../src/lib/daily-sales';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyticsPreset, inAnalyticsPeriod, validAnalyticsPeriod } from '../src/lib/analytics-period';
@@ -34,4 +35,11 @@ test('Filtered means, counts, trends, legacy counts and AIM rankings use all and
   const aim = runs.map(run => ({ id: run.id, startMs: run.startMs, email: run.email, name: run.name, hits: (Number(run.id) + 1) * 10, misses: 0, durationMs: 10000, status: 'completed', eligible: true, group: 'same', groupLabel: 'Same' }));
   const ranking = aimRankings(aim, { from, to, minRuns: 1, search: '' });
   assert.equal(ranking.rows[0].runs, 2); assert.equal(ranking.rows[0].averageHits, 25);
+});
+
+test('Daily demo windows reset at Baku midnight rather than the host or browser midnight', () => {
+  const before = dailySalesWindow(Date.parse('2026-12-06T19:59:59.999Z'));
+  assert.equal(before.day, '2026-12-06'); assert.equal(before.start, Date.parse('2026-12-05T20:00:00Z')); assert.equal(before.end, Date.parse('2026-12-06T20:00:00Z'));
+  const after = dailySalesWindow(before.end);
+  assert.equal(after.day, '2026-12-07'); assert.equal(after.start, before.end); assert.equal(after.end - after.start, 86400000);
 });
