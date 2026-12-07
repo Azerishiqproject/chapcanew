@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BarChart3, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api-client';
 import type { DailySalesStats } from '@/lib/daily-sales';
 
@@ -31,12 +30,10 @@ export default function DailyDemoCounter() {
     return () => { controller.abort(); clearInterval(timer); clearTimeout(midnight); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [reload]);
 
-  return <section aria-label="Günlük demo sayınız" className="mb-6 rounded-sm border border-[#00965e]/20 bg-white p-5 shadow-sm">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-base font-bold text-gray-800"><BarChart3 size={20} className="text-[#00965e]" />Bu gün oynadığınız demo</h2><button type="button" aria-label="Günlük demo sayını yenilə" onClick={() => setReload(value => value + 1)} className="rounded-sm p-2 text-gray-500 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-[#00965e]"><RefreshCw size={16} /></button></div>
-    <div aria-live="polite" aria-atomic="true" className="mt-4">
-      {stats ? <><p className="text-3xl font-bold tabular-nums text-[#007a4d]">{stats.started} <span className="text-sm font-medium text-gray-500">demo turu</span></p><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-600"><span>Tamamlanan: <strong>{stats.completed}</strong></span><span>Yarım / elənən: <strong>{stats.aborted}</strong></span><span>Açıq: <strong>{stats.inProgress}</strong></span></div></> : !error && <p role="status" className="text-sm text-gray-500">Demo sayı yüklənir…</p>}
-    </div>
-    {error && <p role="alert" className="mt-3 text-sm text-red-600">Demo sayını yeniləmək olmadı. Yenilə düyməsi ilə təkrar yoxlayın.</p>}
-    <p className="mt-3 text-xs text-gray-400">Bu gün başladığınız bütün turlar sayılır. Bakı vaxtı ilə 00:00-da yenilənir.</p>
-  </section>;
+  return <span className="inline-flex shrink-0 items-center">
+    <button type="button" aria-label="Günlük demo sayını yenilə" aria-busy={!stats && !error} onClick={() => setReload(value => value + 1)} className={`min-w-10 rounded-full px-3 py-1.5 text-lg font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-[#00965e] ${error ? 'bg-red-50 text-red-600' : 'bg-[#00965e]/10 text-[#007a4d] hover:bg-[#00965e]/15'}`}>
+      <span aria-live="polite" aria-atomic="true">{stats?.started ?? '—'}</span>
+    </button>
+    {error && <span role="alert" className="sr-only">Demo sayını yeniləmək olmadı. Sayın üzərinə basaraq təkrar yoxlayın.</span>}
+  </span>;
 }

@@ -58,7 +58,8 @@ const Header: React.FC = () => (
         <span className="text-[10px] font-bold tracking-widest text-[#004a32] mt-0.5">MİDA</span>
       </div>
     </div>
-    <div className="flex items-center gap-6">
+    <div className="flex items-center gap-3 sm:gap-6">
+      <DailyDemoCounter />
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden border-2 border-gray-100">
           <img
@@ -300,7 +301,6 @@ const DemoContent: React.FC = () => {
         <div className="max-w-[1600px] mx-auto">
           <div className="flex flex-col lg:flex-row gap-8">
             <div className="lg:w-2/3">
-              <DailyDemoCounter />
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {cards.map((card, idx) => {
                   const handleClick =

@@ -88,6 +88,6 @@ Sunucu yanlış aramayı kendisi tespit eder; tur `status: aborted`, `endReason:
 
 ## Kullanıcının günlük demo sayacı
 
-`/demo` sayfasının üstündeki **Bu gün oynadığınız demo** kartı, oturum sahibinin o gün sunucuda oluşturulan satış turlarını sayar. Toplam; tamamlanan, yarım/elenen ve açık tur olarak ayrılır. Eski tamamlanmış kayıtlarda durum alanı yoksa tamamlanan kabul edilir. Gün aralığı Bakı saatiyle 00:00 dahil, sonraki 00:00 hariçtir; geçmiş günler bugüne eklenmez.
+`/demo` sayfasının üst navbarında, oturum sahibinin o gün sunucuda oluşturulan toplam satış turu sayısı yalnız rakam olarak görünür. Sayıya basılması yenileme yapar. Kart, başlık, durum ayrımları ve açıklama gösterilmez; yüklenirken sayı yerine `—` görünür. Gün aralığı Bakı saatiyle 00:00 dahil, sonraki 00:00 hariçtir; geçmiş günler bugüne eklenmez.
 
 `sales/daily` e-posta parametresinden bağımsız olarak yalnız doğrulanmış oturum sahibini kullanır ve yalnız sayıları döndürür. Sunucunun `createdAt` alanı ve mevcut e-posta/oluşturulma tarihi indeksi kullanılır; sonuçlar 10/20 kayıtla sınırlanmaz. Aynı tur kimliğinin yeniden gönderilmesi yeni bir tur oluşturmaz. Sayaç sayfa açıldığında, görünür sayfada her dakika, sekmeye dönüşte ve elle yenilemede güncellenir; açık sayfada gece yarısı önceki sayıyı temizleyip yeni günü yükler.
