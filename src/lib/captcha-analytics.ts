@@ -1,5 +1,6 @@
 import { matchesStepWait, stepWaitLabel, type StepWaitFilter } from './sales-wait';
 import { analyticsAverage } from './analytics-average';
+import { salesDurationAverage, salesDurationMs } from './sales-duration';
 import { inAnalyticsPeriod } from './analytics-period';
 import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { CAPTCHA_LABELS, conditionLabel, type CaptchaQuestion } from './captcha-metrics';
@@ -34,7 +35,7 @@ export function normalizeCaptchaRun(id: string, source: AnalyticsSource, raw: Re
   const variants = [...new Set(questions.flatMap(q => q.conditions))].map(conditionLabel).join(' / ');
   const legacyAttempts = Array.isArray(raw.chapcas) ? raw.chapcas : [];
   return { stepWaitSeconds, id, email: String(raw.email ?? ''), name, source, ...(source === 'sales' && typeof raw.project === 'string' ? { project: raw.project } : {}), startMs: timestampMs(raw.startTime) || timestampMs(raw.createdAt), status: raw.status === 'playing' || raw.status === 'aborted' ? raw.status : 'completed', protocol, plannedCount: Array.isArray(planRaw) ? plan.length : null, plan, questions,
-    durationMs: finite(raw.totalDuration), interactionMs: protocol === 'current' && source === 'sales' && typeof raw.interactionDurationMs === 'number' ? finite(raw.interactionDurationMs) : null,
+    durationMs: source === 'sales' ? salesDurationMs(raw.status, finite(raw.totalDuration)) : finite(raw.totalDuration), interactionMs: protocol === 'current' && source === 'sales' && typeof raw.interactionDurationMs === 'number' ? finite(raw.interactionDurationMs) : null,
     correct: source === 'sales' ? finite(raw.correctCaptchas) : legacyAttempts.filter(item => record(item).isCorrect === true).length,
     incorrect: source === 'sales' ? finite(raw.incorrectCaptchas) : legacyAttempts.filter(item => record(item).isCorrect === false).length,
     scenario, scenarioLabel: `${source === 'sales' ? `Satış · ${stepWaitLabel(stepWaitSeconds)}` : 'Antrenman'} · ${plan.length} CAPTCHA${mix ? ' · ' + plan.map(type => CAPTCHA_LABELS[type]).join(' → ') : ''}${variants ? ' · ' + variants : ''}${source === 'training' ? order === 'random' ? ' · Qarışıq sıra' : ' · Ardıcıl sıra' : ''}`, order };
@@ -57,7 +58,8 @@ export function captchaMetrics(runs: CaptchaRun[], filters: Pick<CaptchaFilters,
   const attempts = questions.reduce((sum, q) => sum + q.attempts, 0), incorrect = questions.reduce((sum, q) => sum + q.incorrect, 0);
   const completed = runs.filter(run => run.status === 'completed');
   const solveMean = captchaAverage(runs, filters);
-  const runMean = analyticsAverage(completed.map(run => ({ value: run.durationMs, group: captchaRunGroup(run) })));
+  const durationRuns = runs.filter(run => run.status === 'completed' || run.source === 'sales' && run.status === 'aborted');
+  const runMean = salesDurationAverage(durationRuns.map(run => ({ value: run.durationMs, status: run.status, group: captchaRunGroup(run) })));
   const interactionMean = analyticsAverage(completed.flatMap(run => run.interactionMs == null ? [] : [{ value: run.interactionMs, group: captchaRunGroup(run) }]));
   const attemptMean = analyticsAverage(solveMean.samples.map(({ run, q }) => ({ value: q.attempts, group: JSON.stringify([run.email, run.source, run.stepWaitSeconds ?? 'unknown', q.type, [...q.conditions].sort()]) })));
   return { runs: runs.length, completedRuns: completed.length, abortedRuns: runs.filter(run => run.status === 'aborted').length, openRuns: runs.filter(run => run.status === 'playing').length, solved: solved.length, attempts, incorrect,

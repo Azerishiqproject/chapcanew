@@ -84,3 +84,16 @@ test('A retry that changes date conditions is not treated as a pure four-digit o
   assert.equal(captchaReport([run], { ...defaultCaptchaFilters }).summary.meanMs, 3000);
   assert.equal(captchaReport([run], { ...defaultCaptchaFilters, condition: 'year:4' }).summary.solved, 0);
 });
+
+test('Aborted sales show 50 seconds in history and enter total means while training and solve measurements stay real', () => {
+  const complete = fixture('complete', 2, [1000, 1000]);
+  const raw = { email: complete.email, startTime: complete.startMs, status: 'aborted', metricsVersion: 2, totalDuration: 7000, interactionDurationMs: 6000, captchaConfig: { plan: [{ type: 'number' }, { type: 'number' }] }, captchaQuestions: [complete.questions[0]] };
+  const aborted = normalizeCaptchaRun('aborted', 'sales', raw, 'A');
+  const training = normalizeCaptchaRun('training', 'training', { ...raw, plan: ['number', 'number'] }, 'A');
+  assert.equal(aborted.durationMs, 50000); assert.equal(raw.totalDuration, 7000); assert.equal(training.durationMs, 7000);
+  const report = captchaReport([complete, aborted], { ...defaultCaptchaFilters, status: 'all' });
+  assert.equal(report.summary.meanRunMs, 31000); assert.equal(report.summary.meanRuns, 2); assert.equal(report.summary.excludedMeanRuns, 0);
+  assert.equal(report.summary.meanMs, 1000); assert.equal(report.summary.meanInteractionMs, 9000);
+  assert.equal(report.runs.find(run => run.id === 'aborted')?.durationMs, 50000);
+  assert.equal(captchaReport([training], { ...defaultCaptchaFilters, status: 'all' }).summary.meanRunMs, null);
+});

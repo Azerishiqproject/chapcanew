@@ -371,7 +371,7 @@ test('sales tracks every started run, replays event history idempotently, isolat
   assert.equal((await call('sessions/sales', 'POST', legacy, cookie)).response.status, 201);
   const overview = await call(`sales/overview?email=${email}`, 'GET', undefined, adminCookie);
   assert.equal(overview.response.status, 200); assert.equal(overview.data.totalPlays, 25); assert.equal(overview.data.completedPlays, 2); assert.equal(overview.data.abortedPlays, 1); assert.equal(overview.data.unfinishedPlays, 22);
-  assert.equal(overview.data.averageDurationMs, 29000); assert.equal(overview.data.bestDurationMs, 18000); assert.equal(overview.data.totalSearches, 2); assert.equal(overview.data.accuracy, 50);
+  assert.equal(overview.data.averageDurationMs, 36000); assert.equal(overview.data.bestDurationMs, 18000); assert.equal(overview.data.totalSearches, 2); assert.equal(overview.data.accuracy, 50);
   const page1 = await call(`sessions/sales?email=${email}&pageSize=20`, 'GET', undefined, adminCookie);
   const page2 = await call(`sessions/sales?email=${email}&pageSize=20&cursor=${page1.data.lastDoc}`, 'GET', undefined, adminCookie);
   assert.equal(page1.data.sessions.length, 20); assert.equal(page2.data.sessions.length, 5);
@@ -459,7 +459,7 @@ test('Target homes belong to each user, freeze at run start and eliminate the wr
   const overview = (await call(`sales/overview?email=${email}`, 'GET', undefined, adminCookie)).data;
   const analytics = (await call(`captcha/analytics?email=${email}`, 'GET', undefined, adminCookie)).data;
   assert.deepEqual(analytics.runs.map((run: { stepWaitSeconds: number }) => run.stepWaitSeconds).sort(), [0, 5]);
-  assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 18000);
+  assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 34000);
 });
 test('Coach analytics reads every run, isolates admins, derives training samples and strips answers', async () => {
   const created = await call('users', 'POST', { email: 'analytics@example.com', name: 'Analytics User', password }, adminCookie);
@@ -555,6 +555,27 @@ test('Quota failures return a service error without exposing storage internals o
   const result = await call('auth/login', 'POST', { email: 'quota-test@example.com', password });
   assert.equal(result.response.status, 503); assert.equal(result.data.error, 'service/quota-exceeded');
   assert.equal(result.response.headers.getSetCookie().length, 0); assert.equal(JSON.stringify(result.data).includes('PRIVATE-PROVIDER-DETAILS'), false);
+});
+test('Aborted sales are shown and averaged at 50 seconds without rewriting telemetry or penalizing open runs', async () => {
+  const email = 'sales-penalty@example.com';
+  const created = await call('users', 'POST', { email, name: 'Penalty', password }, adminCookie);
+  const { db } = adminServices(), at = Timestamp.now();
+  const cases = [['complete', 'completed', 10000], ['high', 'completed', 100000], ['left', 'aborted', 7000], ['wrong-home', 'aborted', 90000], ['active', 'playing', 2000]] as const;
+  for (const [id, status, totalDuration] of cases) await db.collection('salesSessions').doc(`penalty-${id}`).set({ userId: created.data.user.id, email, createdAt: at, startTime: at, status, totalDuration, totalDurationSeconds: totalDuration / 1000, project: 'Binəqədi', schemaVersion: 2, metricsVersion: 2, captchaConfig: { stepWaitSeconds: 5, plan: [{ type: 'number' }] }, captchaQuestions: [] });
+  const history = await call(`sessions/sales?email=${email}`, 'GET', undefined, adminCookie);
+  for (const [id, status, actual] of cases) {
+    const shown = history.data.sessions.find((row: { id: string }) => row.id === `penalty-${id}`);
+    assert.equal(shown.totalDuration, status === 'aborted' ? 50000 : actual);
+    assert.equal(shown.totalDurationSeconds, status === 'aborted' ? 50 : actual / 1000);
+    assert.equal(shown.status, status);
+    assert.equal((await db.collection('salesSessions').doc(shown.id).get()).data()!.totalDuration, actual);
+  }
+  const overview = (await call(`sales/overview?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.equal(overview.averageDurationMs, 110000 / 3); assert.equal(overview.averageDurationSamples, 3);
+  assert.equal(overview.penalizedDurationSamples, 2); assert.equal(overview.excludedDurationSamples, 1); assert.equal(overview.bestDurationMs, 10000);
+  assert.equal(overview.completedPlays, 2); assert.equal(overview.abortedPlays, 2); assert.equal(overview.unfinishedPlays, 1);
+  const analytics = (await call(`captcha/analytics?email=${email}`, 'GET', undefined, adminCookie)).data;
+  assert.equal(analytics.runs.filter((row: { status: string; durationMs: number }) => row.status === 'aborted' && row.durationMs === 50000).length, 2);
 });
 test('Only admins can delete individual games, including nested events, histories and analysis samples', async () => {
   const email = 'delete-games@example.com';

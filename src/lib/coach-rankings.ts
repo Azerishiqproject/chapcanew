@@ -1,5 +1,6 @@
 import { matchesStepWait, type StepWaitFilter } from './sales-wait';
 import { analyticsAverage } from './analytics-average';
+import { salesDurationAverage } from './sales-duration';
 import { inAnalyticsPeriod } from './analytics-period';
 import { type CaptchaRun, quantile, captchaMetrics } from './captcha-analytics';
 export interface AimRankingRun {
@@ -52,9 +53,10 @@ export function salesRankings(all: CaptchaRun[], filters: RankingFilters, count:
     // Completion includes every generated condition of the same planned workload/project.
     const outcomes = period.filter(r => r.email === email && (overview || (r.protocol === template.protocol && r.project === template.project && r.order === template.order && JSON.stringify(r.plan) === JSON.stringify(template.plan))));
     const stats = captchaMetrics(games, { type: 'all', condition: 'all' });
+    const duration = salesDurationAverage([...games, ...outcomes.filter(r => r.status === 'aborted')].map(run => ({ value: run.durationMs, status: run.status, group: JSON.stringify([email, run.project ?? '', count, run.stepWaitSeconds ?? 'unknown']) })));
     const completed = outcomes.filter(r => r.status === 'completed').length, aborted = outcomes.filter(r => r.status === 'aborted').length;
     return { email, name: template.name, runs: games.length, completed, aborted, open: outcomes.filter(r => r.status === 'playing').length, unmeasured: overview ? completed - games.length : 0,
-      meanMs: stats.meanRunMs, meanRuns: stats.meanRuns, excludedMeanRuns: stats.excludedMeanRuns, meanSamples: stats.meanSamples, excludedMeanSamples: stats.excludedMeanSamples, medianMs: quantile(games.map(r => r.durationMs), .5), bestMs: games.length ? games.reduce((best, r) => Math.min(best, r.durationMs), Infinity) : null,
+      meanMs: duration.mean, meanRuns: duration.included.length, excludedMeanRuns: duration.excluded.length, meanSamples: stats.meanSamples, excludedMeanSamples: stats.excludedMeanSamples, medianMs: quantile(games.map(r => r.durationMs), .5), bestMs: games.length ? games.reduce((best, r) => Math.min(best, r.durationMs), Infinity) : null,
       captchaMs: stats.meanMs, incorrect: questions.reduce((s, q) => s + q.incorrect, 0), firstTryRate: questions.length ? questions.filter(q => !q.incorrect).length / questions.length * 100 : null,
       completionRate: completed + aborted ? completed / (completed + aborted) * 100 : null, rank: null };
   });

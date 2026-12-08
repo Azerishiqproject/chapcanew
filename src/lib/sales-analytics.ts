@@ -1,10 +1,11 @@
 import { analyticsAverage, type AverageSample } from './analytics-average';
+import { salesDurationAverage } from './sales-duration';
 import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { SALES_PHASES, type SalesStage } from './sales-telemetry';
 export interface SalesOverview {
   totalPlays: number; completedPlays: number; abortedPlays: number; unfinishedPlays: number; legacyPlays: number;
   averageDurationMs: number | null; bestDurationMs: number | null; averageStep1Ms: number | null; averageStep2Ms: number | null; averageCaptchaMs: number | null;
-  averageCaptchaPerSolveMs: number | null; averageDurationSamples: number; excludedDurationSamples: number;
+  averageCaptchaPerSolveMs: number | null; averageDurationSamples: number; excludedDurationSamples: number; penalizedDurationSamples: number;
   totalCorrect: number; totalIncorrect: number; accuracy: number | null; totalSearches: number; totalResets: number; totalBack: number; totalCatalogErrors: number;
   phaseAverages: Record<SalesStage, number | null>;
   captchaTypes: Partial<Record<CaptchaType, { correct: number; incorrect: number; averageSolveMs: number | null }>>;
@@ -34,11 +35,11 @@ export function summarizeSalesSessions(rows: Record<string, unknown>[]): SalesOv
     const solved = stats.reduce((sum, s) => sum + numeric(s.correct), 0);
     types[type] = { correct: solved, incorrect: stats.reduce((sum, s) => sum + numeric(s.incorrect), 0), averageSolveMs: analyticsAverage(solveSamples(completed, type)).mean };
   }
-  const durationMean = average('totalDuration');
+  const durationMean = salesDurationAverage(rows.flatMap(row => row.status === 'aborted' || typeof row.totalDuration === 'number' && Number.isFinite(row.totalDuration) && row.totalDuration >= 0 ? [{ value: numeric(row.totalDuration), status: row.status, group: rowGroup(row) }] : []));
   const perSolve = solveSamples(comparable);
   const durations = completed.flatMap(row => typeof row.totalDuration === 'number' ? [numeric(row.totalDuration)] : []);
   return { totalPlays: rows.length, completedPlays: completed.length, abortedPlays: rows.filter(row => row.status === 'aborted').length, unfinishedPlays: rows.filter(row => row.status === 'playing').length,
-    legacyPlays: rows.filter(row => row.schemaVersion !== 2).length, averageDurationMs: durationMean.mean, averageDurationSamples: durationMean.included.length, excludedDurationSamples: durationMean.excluded.length, bestDurationMs: durations.length ? durations.reduce((best, value) => Math.min(best, value), Infinity) : null,
+    legacyPlays: rows.filter(row => row.schemaVersion !== 2).length, averageDurationMs: durationMean.mean, averageDurationSamples: durationMean.included.length, excludedDurationSamples: durationMean.excluded.length, penalizedDurationSamples: durationMean.penalized, bestDurationMs: durations.length ? durations.reduce((best, value) => Math.min(best, value), Infinity) : null,
     averageCaptchaPerSolveMs: analyticsAverage(perSolve).mean,
     averageStep1Ms: average('step1Duration', 1000).mean, averageStep2Ms: average('step2Duration', 1000).mean, averageCaptchaMs: average('captchaDuration', 1000).mean, totalCorrect: correct, totalIncorrect: wrong, accuracy: correct + wrong ? correct / (correct + wrong) * 100 : null,
     totalSearches: total('searches'), totalResets: total('resets'), totalBack: total('backCount'), totalCatalogErrors: total('catalogErrors'), phaseAverages: phases, captchaTypes: types };

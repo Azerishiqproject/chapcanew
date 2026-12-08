@@ -26,7 +26,7 @@ test('Telemetry rejects impossible transitions, malformed order, nonexistent uni
   assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered(early), 8500, []));
   assert.throws(() => validateSalesPlan(true, 3, ['number'], [{ type: 'number', step: 1 }]));
 });
-test('A wrong target search ends the run immediately, cannot continue and stays out of successful averages', () => {
+test('A wrong target search ends the run immediately, cannot continue and contributes a fixed 50-second total-duration penalty', () => {
   const actual = { projectId: '300016', building: '2', entrance: '307', floor: '5', apartment: '3' };
   const target = { ...actual, apartment: '2' };
   const plan: CaptchaChallenge[] = [{ type: 'number', step: 2, stage: 'search' }];
@@ -44,7 +44,7 @@ test('A wrong target search ends the run immediately, cannot continue and stays 
   const correct = salesSummary(applySalesEvents(initialSalesRuntime(actual), numbered(salesActions()), 18000, []).state);
   assert.equal(correct.status, 'completed'); assert.equal(correct.endReason, 'selected');
   const overview = summarizeSalesSessions([summary, correct]);
-  assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 18000);
+  assert.equal(overview.completedPlays, 1); assert.equal(overview.abortedPlays, 1); assert.equal(overview.averageDurationMs, 34000); assert.equal(overview.penalizedDurationSamples, 1);
   for (const field of ['projectId', 'building', 'entrance', 'floor', 'apartment'] as const) assert.equal(matchesTargetHome(actual, { ...actual, [field]: '999' }), false);
   assert.equal(matchesTargetHome(actual, { ...actual, building: '002', apartment: '03' }), true);
   assert.equal(matchesTargetHome(actual, null), true);
@@ -88,11 +88,11 @@ test('CAPTCHA results are counted once and active solve time excludes closed win
   const wrong = actions.slice(0, 7); wrong.push([4600, { type: 'captcha-result', index: 0, correct: false }]);
   assert.throws(() => applySalesEvents(initialSalesRuntime(), numbered(wrong), 4600, [...plan]));
 });
-test('All-history averages include legacy completions, exclude partial durations and weight type samples', () => {
+test('All-history averages include legacy completions, include fixed abandonment penalties, exclude open runs and weight type samples', () => {
   const complete = salesSummary(applySalesEvents(initialSalesRuntime(), numbered(salesActions()), 18000, []).state);
   const rows = [complete, { ...complete, totalDuration: 40000, phaseDurations: undefined, status: undefined }, ...Array.from({ length: 25 }, () => ({ status: 'playing', schemaVersion: 2, totalDuration: 1000 })), { status: 'aborted', schemaVersion: 2, totalDuration: 2000 }];
   const stats = summarizeSalesSessions(rows);
-  assert.equal(stats.totalPlays, 28); assert.equal(stats.completedPlays, 2); assert.equal(stats.averageDurationMs, 18000); assert.equal(stats.bestDurationMs, 18000); assert.equal(stats.phaseAverages.project, 2000);
+  assert.equal(stats.totalPlays, 28); assert.equal(stats.completedPlays, 2); assert.equal(stats.averageDurationMs, 34000); assert.equal(stats.averageDurationSamples, 2); assert.equal(stats.excludedDurationSamples, 1); assert.equal(stats.penalizedDurationSamples, 1); assert.equal(stats.bestDurationMs, 18000); assert.equal(stats.phaseAverages.project, 2000);
   const weighted = summarizeSalesSessions([{ status: 'completed', captchaTypes: { date: { correct: 1, incorrect: 0, solveMs: 1000 } } }, { status: 'completed', captchaTypes: { date: { correct: 3, incorrect: 1, solveMs: 15000 } } }]);
   assert.equal(weighted.captchaTypes.date?.averageSolveMs, 1000);
 });

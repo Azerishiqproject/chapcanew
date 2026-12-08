@@ -2,6 +2,7 @@ import { salesBuilding } from './sales-catalog';
 import { changeAddress, emptyAddress, findApartment, type SalesAddress, type CatalogBuilding } from '../sales-catalog';
 import { FieldPath, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { dailySalesWindow, type DailySalesStats } from '../daily-sales';
+import { salesDurationMs } from '../sales-duration';
 import { adminServices } from './firebase-admin';
 import { ApiError, digest, record, text } from './security';
 import { requireAdmin, requireOwner, type Identity } from './session';
@@ -32,6 +33,7 @@ function event(value: unknown): SalesEvent {
 }
 export function publicSalesSession(doc: DocumentSnapshot) {
   const data = { ...doc.data() }; delete data.runtimeState; delete data.nextBatchIndex; delete data.clientRunId;
+  if (data.status === 'aborted') { data.totalDuration = salesDurationMs(data.status, 0); data.totalDurationSeconds = data.totalDuration / 1000; }
   return { ...data, id: doc.id };
 }
 export async function startSalesRun(identity: Identity, input: Record<string, unknown>) {

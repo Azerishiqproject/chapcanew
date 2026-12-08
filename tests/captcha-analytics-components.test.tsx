@@ -46,3 +46,15 @@ test('Legacy runs are visible with missing-measurement labels and never receive 
   ui.fireEvent.click(view.getByRole('button', { name: /Ali.*Plan sayı bilinmir/ }));
   assert.ok(view.getByText(/fərdi aktiv həll müddəti və şərtlər saxlanılmadığı/));
 });
+
+test('Sales analytics includes the 50-second abandonment penalty in the total mean and shows it in history', async context => {
+  const completed = fixture().runs[0];
+  const abandoned = normalizeCaptchaRun('abandoned', 'sales', { email: completed.email, startTime: completed.startMs, status: 'aborted', metricsVersion: 2, totalDuration: 2000, captchaConfig: { plan: [{ type: 'number' }, { type: 'number' }] }, captchaQuestions: [] }, completed.name);
+  context.mock.method(globalThis, 'fetch', async () => Response.json({ generatedAt: Date.now(), runs: [completed, abandoned] }));
+  const view = ui.render(<CaptchaAnalyticsPanel source="sales" initialStatus="all" />);
+  await ui.waitFor(() => assert.ok(view.getByText('Ümumi tur ort.: 35.00 san')));
+  ui.fireEvent.click(view.getByRole('button', { name: /Tur və CAPTCHA detalları/ }));
+  assert.ok(view.getByRole('button', { name: /Yarım qaldı.*50.00 san/ }));
+  ui.fireEvent.change(view.getByLabelText('Analitika tur vəziyyəti'), { target: { value: 'completed' } });
+  assert.equal(view.queryByRole('button', { name: /Yarım qaldı.*50.00 san/ }), null);
+});

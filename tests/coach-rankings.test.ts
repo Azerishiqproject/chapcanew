@@ -26,7 +26,7 @@ test('Sales ranks 2/3/4 tasks separately with same type, conditions and project,
   const aborted = { ...all[0], id: 'abort', status: 'aborted' as const, durationMs: 500, questions: [] };
   const result = salesRankings([...all, aborted], filters, 2);
   assert.equal(result.rows[0].email, 'a'); assert.equal(result.rows.length, 2);
-  assert.equal(result.rows[0].meanMs, 20000); assert.equal(result.rows[0].captchaMs, 1000); assert.equal(result.rows[0].completionRate, 75);
+  assert.equal(result.rows[0].meanMs, 27500); assert.equal(result.rows[0].meanRuns, 4); assert.equal(result.rows[0].captchaMs, 1000); assert.equal(result.rows[0].completionRate, 75);
   assert.equal(salesRankings(all, filters, 3).rows[0].email, 'b'); assert.equal(salesRankings(all, filters, 4).rows[0].email, 'a');
   const unknown = sale('unknown', 2, 1); unknown.forEach(r => r.questions[0].conditions = ['unknown']);
   assert.equal(salesRankings(unknown, filters, 2).rows.length, 0);
@@ -44,7 +44,7 @@ test('Overview preserves random four-CAPTCHA runs, retry conditions and partial-
   const overview = salesRankings(data, filters, 4, 'all');
   assert.equal(overview.rows.length, 4); assert.equal(overview.totals.runs, 13); assert.equal(overview.totals.completed, 12); assert.equal(overview.totals.measured, 11); assert.equal(overview.totals.aborted, 1);
   assert.equal(overview.rows.find(r => r.email === 'a')?.runs, 6); assert.equal(overview.rows.find(r => r.email === 'a')?.incorrect, 1);
-  assert.equal(overview.rows.find(r => r.email === 'partial-only')?.meanMs, null); assert.equal(overview.rows.find(r => r.email === 'legacy-only')?.unmeasured, 1);
+  assert.equal(overview.rows.find(r => r.email === 'partial-only')?.meanMs, 50000); assert.equal(overview.rows.find(r => r.email === 'legacy-only')?.unmeasured, 1);
   assert.ok(overview.rows.every(r => r.rank === null));
   const strict = salesRankings(data, filters, 4, 'auto');
   assert.equal(strict.selectedRuns, 1); assert.equal(strict.rows.length, 1); assert.equal(strict.rows[0].rank, null);
@@ -63,4 +63,19 @@ test('Waiting modes and unknown older runs stay distinct and high averages never
   assert.equal(salesRankings(all, { ...filters, stepWait: 'unknown' }, 2, 'all').rows[0].email, 'old');
   assert.equal(salesCountSummary(all, { ...filters, stepWait: '0' })[0].runs, 3);
   assert.equal(all.length, 8); assert.equal(withWait[3].durationMs, 100000);
+});
+
+test('Sales abandonment penalties survive the outlier rule and obey date, wait and workload filters', () => {
+  const completed = sale('a', 2, 10000, 3).map(run => ({ ...run, stepWaitSeconds: 5 as const }));
+  const high = { ...completed[0], id: 'high', durationMs: 100000 };
+  const partial = { ...completed[0], id: 'partial', status: 'aborted' as const, durationMs: 1000, questions: [] };
+  const unrelated = [{ ...partial, id: 'old', startMs: Date.UTC(2026, 10, 27, 8) }, { ...partial, id: 'no-wait', stepWaitSeconds: 0 as const }, { ...partial, id: 'other-count', plannedCount: 3, plan: ['number', 'number', 'number'] as typeof partial.plan }, { ...partial, id: 'open', status: 'playing' as const }];
+  const data = [...completed, high, partial, ...unrelated];
+  for (const group of ['all', 'auto']) {
+    const result = salesRankings(data, { ...filters, from: '2026-11-28', to: '2026-11-28', stepWait: '5' }, 2, group);
+    assert.equal(result.rows[0].meanMs, 20000);
+    assert.equal(result.rows[0].meanRuns, 4); assert.equal(result.rows[0].excludedMeanRuns, 1);
+    assert.equal(result.rows[0].bestMs, 10000); assert.equal(result.rows[0].captchaMs, 1000);
+    assert.equal(result.rows[0].aborted, 1); assert.equal(result.rows[0].open, 1);
+  }
 });
