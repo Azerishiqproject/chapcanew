@@ -556,6 +556,47 @@ test('Quota failures return a service error without exposing storage internals o
   assert.equal(result.response.status, 503); assert.equal(result.data.error, 'service/quota-exceeded');
   assert.equal(result.response.headers.getSetCookie().length, 0); assert.equal(JSON.stringify(result.data).includes('PRIVATE-PROVIDER-DETAILS'), false);
 });
+test('Only admins can delete individual games, including nested events, histories and analysis samples', async () => {
+  const email = 'delete-games@example.com';
+  const created = await call('users', 'POST', { email, name: 'Delete Games', password }, adminCookie);
+  const uid = created.data.user.id;
+  const login = await call('auth/login', 'POST', { email, password });
+  const cookie = cookieFrom(login.response, USER_COOKIE);
+  const { db } = adminServices(), at = Timestamp.now();
+  for (const [kind, collection] of [['sales', 'salesSessions'], ['aim', 'aimSessions'], ['chapca', 'chapcaSessions']] as const) {
+    const sample = { userId: uid, email, createdAt: at, startTime: at, endTime: at, status: 'completed', totalDuration: 1000, totalDurationSeconds: 1,
+      project: 'Test', step1Duration: 1, step2Duration: 0, captchaDuration: 0, correctCaptchas: 0, incorrectCaptchas: 0,
+      score: 1, misses: 0, expiredTargets: 0, accuracy: 100, level: 1, gameMode: 'normal', chapcas: [] };
+    const ref = db.collection(collection).doc('delete-selected');
+    await ref.set(sample);
+    await db.collection(collection).doc('keep-other').set(sample);
+    await ref.collection('batches').doc('00000000').set({ events: ['test-only'] });
+    await ref.collection('batches').doc('00000000').collection('details').doc('nested').set({ value: 1 });
+    const path = `sessions/${kind}/${ref.id}`;
+    assert.equal((await call(path, 'DELETE')).response.status, 401);
+    assert.equal((await call(path, 'DELETE', undefined, cookie)).response.status, 403);
+    assert.equal((await call(path, 'DELETE', undefined, adminCookie, 'https://evil.example')).response.status, 403);
+    assert.equal((await ref.get()).exists, true);
+    assert.equal((await call(path, 'DELETE', undefined, adminCookie)).response.status, 200);
+    assert.equal((await ref.get()).exists, false);
+    assert.equal((await ref.collection('batches').get()).empty, true);
+    assert.equal((await ref.collection('batches').doc('00000000').collection('details').get()).empty, true);
+    assert.equal((await db.collection(collection).doc('keep-other').get()).exists, true);
+    const history = await call(`sessions/${kind}?email=${email}`, 'GET', undefined, adminCookie);
+    assert.deepEqual(history.data.sessions.map((row: { id: string }) => row.id), ['keep-other']);
+    assert.equal((await call(path, 'DELETE', undefined, adminCookie)).response.status, 404);
+  }
+  for (const kind of ['sales', 'aim']) {
+    const overview = await call(`${kind}/overview?email=${email}`, 'GET', undefined, adminCookie);
+    assert.equal(overview.data.totalPlays, 1);
+  }
+  const daily = await call('sales/daily', 'GET', undefined, cookie);
+  assert.equal(daily.data.started, 1); assert.equal(daily.data.completed, 1);
+  const analytics = await call(`captcha/analytics?email=${email}`, 'GET', undefined, adminCookie);
+  assert.equal(analytics.data.runs.length, 2);
+  assert.ok(analytics.data.runs.every((run: { id: string }) => run.id === 'keep-other'));
+  assert.equal((await call('sessions/users/keep-other', 'DELETE', undefined, adminCookie)).response.status, 404);
+});
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();
   const other = await auth.createUser({ email: 'other@example.com', password });

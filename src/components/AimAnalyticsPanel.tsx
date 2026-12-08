@@ -1,12 +1,13 @@
 'use client';
 
+import DeleteRunButton from './DeleteRunButton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, RefreshCw, Target } from 'lucide-react';
 import { getAimOverview, getUserAimSessions, type AimOverview, type AimSession } from '@/lib/aimSessions';
 import { errorMessage, type PageCursor } from '@/lib/api-client';
 import AimSessionDetails, { aimDate, aimDuration, aimMs, aimStatus } from './AimSessionDetails';
 
-export default function AimAnalyticsPanel({ email }: { email: string }) {
+export default function AimAnalyticsPanel({ email, onOverviewChange }: { email: string; onOverviewChange?: (value: AimOverview) => void }) {
   const [overview, setOverview] = useState<AimOverview | null>(null);
   const [sessions, setSessions] = useState<(AimSession & { id: string })[]>([]);
   const [cursor, setCursor] = useState<PageCursor | null>(null);
@@ -20,7 +21,7 @@ export default function AimAnalyticsPanel({ email }: { email: string }) {
     try {
       const [stats, page] = await Promise.all([getAimOverview(email), getUserAimSessions(email, 20)]);
       if (page.error) throw new Error(page.error);
-      setOverview(stats);
+      setOverview(stats); onOverviewChange?.(stats);
       if (!initialized.current || reset) {
         setSessions(page.sessions); setCursor(page.lastDoc); setHasMore(page.sessions.length === 20); initialized.current = true;
       } else {
@@ -29,7 +30,7 @@ export default function AimAnalyticsPanel({ email }: { email: string }) {
       setError(null);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setLoading(false); }
-  }, [email]);
+  }, [email, onOverviewChange]);
   useEffect(() => { initialized.current = false; void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 30000); return () => clearInterval(timer); }, [load]);
   async function more() {
     setBusy(true);
@@ -60,6 +61,7 @@ export default function AimAnalyticsPanel({ email }: { email: string }) {
               <ChevronDown size={18} className={`text-[#8da5b7] transition ${expanded === session.id ? 'rotate-180' : ''}`} />
             </button>
             {expanded === session.id && <AimSessionDetails key={`${session.id}:${session.updatedAt?.toMillis() || 0}`} session={session} />}
+            <DeleteRunButton kind="aim" id={session.id} label={aimDate(session.startTime)} onDeleted={async () => { setExpanded(null); await load(true); }} />
           </article>
         ))}
       </div>

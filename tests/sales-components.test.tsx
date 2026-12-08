@@ -1,3 +1,4 @@
+import DeleteRunButton from '../src/components/DeleteRunButton';
 import DailyDemoCounter from '../src/components/sales/DailyDemoCounter';
 import { dailySalesWindow } from '../src/lib/daily-sales';
 import test, { before, afterEach } from 'node:test';
@@ -210,4 +211,25 @@ test('Daily counter polls every five minutes and limits duplicate focus reads', 
   await ui.act(async () => { context.mock.timers.tick(240000); }); assert.equal(reads, 3);
   Object.defineProperty(document, 'hidden', { value: true, configurable: true });
   await ui.act(async () => { context.mock.timers.tick(300000); }); assert.equal(reads, 3);
+});
+
+test('Deleting a run requires confirmation, supports cancel and failure retry, and refreshes after success', async context => {
+  const requests: { path: string; method: string }[] = []; let deleted = 0, fail = true;
+  context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+    requests.push({ path, method: options.method! });
+    return new Response(JSON.stringify(fail ? { error: 'Silinmədi' } : { ok: true }), { status: fail ? 500 : 200 });
+  });
+  const view = ui.render(<DeleteRunButton kind="sales" id="one-run" label="8 dekabr" onDeleted={() => { deleted++; }} />);
+  ui.fireEvent.click(view.getByRole('button', { name: '8 dekabr — turu sil' }));
+  assert.equal(requests.length, 0);
+  ui.fireEvent.click(view.getByRole('button', { name: 'Ləğv et' }));
+  assert.equal(requests.length, 0);
+  ui.fireEvent.click(view.getByRole('button', { name: '8 dekabr — turu sil' }));
+  ui.fireEvent.click(view.getByRole('button', { name: 'Təsdiqlə və sil' }));
+  await ui.waitFor(() => assert.equal(view.getByRole('alert').textContent, 'Silinmədi'));
+  assert.equal(deleted, 0);
+  fail = false;
+  ui.fireEvent.click(view.getByRole('button', { name: 'Təsdiqlə və sil' }));
+  await ui.waitFor(() => assert.equal(deleted, 1));
+  assert.deepEqual(requests, Array(2).fill({ path: '/api/sessions/sales/one-run', method: 'DELETE' }));
 });

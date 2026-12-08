@@ -322,7 +322,7 @@ export default function UserDetailPage() {
 
               {activeTab === 'chapca' && <CaptchaAnalyticsPanel key={userEmail} email={decodeURIComponent(userEmail)} source="training" onDataset={data => { const runs = data.runs.filter(run => run.source === 'training'); setChapcaStats({ totalSessions: runs.length, correctAttempts: runs.reduce((n, run) => n + run.correct, 0), wrongAttempts: runs.reduce((n, run) => n + run.incorrect, 0), totalDuration: runs.reduce((n, run) => n + run.durationMs, 0) }); }} />}
 
-              {activeTab === 'aim' && <AimAnalyticsPanel email={decodeURIComponent(userEmail)} />}
+              {activeTab === 'aim' && <AimAnalyticsPanel email={decodeURIComponent(userEmail)} onOverviewChange={setAimOverview} />}
 
               {activeTab === 'sales' && <SalesAnalyticsPanel key={userEmail} email={decodeURIComponent(userEmail)} initialOverview={salesOverview} onOverviewChange={setSalesOverview} />}
             </div>

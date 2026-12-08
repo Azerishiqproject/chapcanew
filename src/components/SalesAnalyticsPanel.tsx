@@ -1,4 +1,5 @@
 'use client';
+import DeleteRunButton from './DeleteRunButton';
 import { stepWaitLabel } from '@/lib/sales-wait';
 import CaptchaAnalyticsPanel from './analytics/CaptchaAnalyticsPanel';
 import { useEffect, useRef, useState } from 'react';
@@ -81,7 +82,7 @@ export default function SalesAnalyticsPanel({ email, initialOverview, onOverview
   return <section className="space-y-6 text-white" aria-label="Satış demosu analitikası">
     <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-bold">Satış demosu · bütün turlar</h3><button disabled={loading} onClick={() => void load(true)} className="flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm"><RefreshCw size={15} />Yenilə</button></div>
     {error && <p role="alert" className="rounded-xl bg-red-500/10 p-4 text-red-300">{error}</p>}
-    <CaptchaAnalyticsPanel email={email} source="sales" refreshKey={analysisRefresh} />
+    <CaptchaAnalyticsPanel email={email} source="sales" refreshKey={analysisRefresh} onRunDeleted={() => load(true)} />
     <details className="rounded-2xl border border-white/10 bg-white/5 p-4"><summary className="cursor-pointer text-sm font-semibold text-white/70">Tur, mərhələ və əməliyyat cəmləri</summary><div className="mt-4 space-y-4">
     {overview && <>
       <div className="grid gap-3 sm:grid-cols-4"><Metric label="Bütün başladılan turlar" value={overview.totalPlays} /><Metric label="Tamamlanan" value={overview.completedPlays} /><Metric label="Yarım / elənən" value={overview.abortedPlays} /><Metric label="Açıq / tamamlanmayan" value={overview.unfinishedPlays} /></div>
@@ -93,7 +94,7 @@ export default function SalesAnalyticsPanel({ email, initialOverview, onOverview
     </>}
     </div></details>
     <h4 className="text-lg font-bold">Satış əməliyyatlarının tam tarixçəsi</h4>
-    <div className="space-y-3">{sessions.map(session => <article key={session.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/5"><button onClick={() => setExpanded(value => value === session.id ? null : session.id)} aria-expanded={expanded === session.id} className="flex w-full items-center justify-between gap-3 p-5 text-left"><div><div className="font-bold">{date(session)}</div><div className="mt-1 text-sm text-white/50">{session.project || 'Layihə seçilməyib'} · {status(session)}</div></div><div className="flex items-center gap-3"><span className="tabular-nums text-[#4fbfa3]">{seconds(session.totalDuration)}</span><ChevronDown size={18} className={expanded === session.id ? 'rotate-180' : ''} /></div></button>{expanded === session.id && <RunDetails session={session} />}</article>)}</div>
+    <div className="space-y-3">{sessions.map(session => <article key={session.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/5"><button onClick={() => setExpanded(value => value === session.id ? null : session.id)} aria-expanded={expanded === session.id} className="flex w-full items-center justify-between gap-3 p-5 text-left"><div><div className="font-bold">{date(session)}</div><div className="mt-1 text-sm text-white/50">{session.project || 'Layihə seçilməyib'} · {status(session)}</div></div><div className="flex items-center gap-3"><span className="tabular-nums text-[#4fbfa3]">{seconds(session.totalDuration)}</span><ChevronDown size={18} className={expanded === session.id ? 'rotate-180' : ''} /></div></button>{expanded === session.id && <RunDetails session={session} />}<DeleteRunButton kind="sales" id={session.id} label={date(session)} onDeleted={() => load(true)} /></article>)}</div>
     {loading && <p role="status" className="text-sm text-white/50">Satış turları yüklənir…</p>}{!loading && !sessions.length && !error && <p className={box}>Satış turu tapılmadı.</p>}{cursor && <button disabled={loading} onClick={() => void load(false)} className="rounded-xl border border-white/15 px-5 py-3 text-sm">Daha çox tur</button>}
   </section>;
 }

@@ -159,6 +159,15 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       }
     }
 
+    if (path[0] === 'sessions' && path.length === 3 && method === 'DELETE') {
+      requireAdmin(identity);
+      const kind = sessionKind(path[1]);
+      const ref = db.collection(SESSION_COLLECTIONS[kind]).doc(documentId(path[2]));
+      if (!(await ref.get()).exists) throw new ApiError(404, 'Tur tapılmadı.');
+      // Remove event batches as well as the summary used by history and analytics.
+      await db.recursiveDelete(ref);
+      return json({ ok: true });
+    }
     if (path[0] === 'sessions' && path.length === 2) {
       const kind = sessionKind(path[1]);
       const collection = db.collection(SESSION_COLLECTIONS[kind]);
