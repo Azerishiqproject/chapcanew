@@ -90,4 +90,11 @@ Sunucu yanlış aramayı kendisi tespit eder; tur `status: aborted`, `endReason:
 
 `/demo` sayfasının üst navbarında **Oynanan**, **Tamamlanan** ve **Yarım qalan** günlük sayaçları küçük etiket ve rakamlarla görünür. Oynanan tüm başlatılan turlardır; yarım qalan, bırakılan/elenen ve halen açık olan turların toplamıdır. Sayaçlara basılması yenileme yapar. Gövdede kart veya açıklama gösterilmez; yüklenirken sayı yerine `—` görünür. Gün aralığı Bakı saatiyle 00:00 dahil, sonraki 00:00 hariçtir; geçmiş günler bugüne eklenmez.
 
-`sales/daily` e-posta parametresinden bağımsız olarak yalnız doğrulanmış oturum sahibini kullanır ve yalnız sayıları döndürür. Sunucunun `createdAt` alanı ve mevcut e-posta/oluşturulma tarihi indeksi kullanılır; sonuçlar 10/20 kayıtla sınırlanmaz. Aynı tur kimliğinin yeniden gönderilmesi yeni bir tur oluşturmaz. Sayaç sayfa açıldığında, görünür sayfada her dakika, sekmeye dönüşte ve elle yenilemede güncellenir; açık sayfada gece yarısı önceki sayıyı temizleyip yeni günü yükler.
+`sales/daily` e-posta parametresinden bağımsız olarak yalnız doğrulanmış oturum sahibini kullanır ve yalnız sayıları döndürür. Sunucunun `createdAt` alanı ve mevcut e-posta/oluşturulma tarihi indeksi kullanılır; sonuçlar 10/20 kayıtla sınırlanmaz. Aynı tur kimliğinin yeniden gönderilmesi yeni bir tur oluşturmaz. Sayaç sayfa açıldığında, görünür sayfada beş dakikada bir, sekmeye dönüşte ve elle yenilemede güncellenir; açık sayfada gece yarısı önceki sayıyı temizleyip yeni günü yükler.
+
+
+## Kota tüketiminin azaltılması
+
+Boş satış ekranında zaman ilerlese bile sunucuya boş olay paketi yazılmaz. Geçen süre tarayıcıdaki kurtarma kuyruğunda korunur; sonraki gerçek olay veya bitiş paketi aynı zaman çizelgesini sunucuya taşır. Gerçek olaylar, sıra numaraları ve başarısız paketlerin aynen tekrar gönderilmesi korunur. Günlük sayaç görünür sayfada beş dakikada bir sorgulanır; sekmeye dönüş sorguları bir dakika içinde tekrar edilmez. Oturum kontrolleri de yalnız giriş yapılmış, görünür sayfada beş dakikada bir yapılır; her API isteğinde sunucu kimlik/yetki kontrolü devam eder.
+
+İlk giriş kullanılabilirlik kontrolü 10 saniyede yanıt vermezse doğrulamaya devam etmeden 503 döner. Veritabanının `RESOURCE_EXHAUSTED` hatası, sunucu ayrıntılarını sızdırmadan `service/quota-exceeded` olarak bildirilir. Bu değişiklikler tüketimi düşürür; dolmuş sağlayıcı kotasını veya faturalandırma planını değiştirmez.

@@ -38,6 +38,8 @@ export default function LoginPage() {
 
   const getErrorMessage = (errorMsg: string | null) => {
     if (!errorMsg) return '';
+    if (errorMsg.includes('service/quota-exceeded')) return 'Sistemin məlumat bazası limiti dolub. Bir qədər sonra yenidən yoxlayın.';
+    if (errorMsg.includes('auth/service-unavailable')) return 'Giriş xidməti hazırda cavab vermir. Bir qədər sonra yenidən yoxlayın.';
     if (errorMsg.includes('auth/user-not-found')) return 'İstifadəçi tapılmadı';
     if (errorMsg.includes('auth/invalid-credential')) return 'E-poçt və ya şifrə yanlışdır';
     if (errorMsg.includes('auth/too-many-requests')) return 'Çox sayda cəhd. Bir qədər sonra yenidən yoxlayın.';

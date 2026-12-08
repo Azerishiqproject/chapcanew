@@ -550,6 +550,12 @@ test('Daily demo counts are private, cover every run and use inclusive/exclusive
   const after = (await call('sales/daily', 'GET', undefined, cookie)).data;
   assert.equal(after.started, 29); assert.equal(after.inProgress, 5); assert.equal(after.completed, 21);
 });
+test('Quota failures return a service error without exposing storage internals or issuing a session', async context => {
+  context.mock.method(adminServices().db, 'runTransaction', async () => { throw Object.assign(new Error('PRIVATE-PROVIDER-DETAILS'), { code: 8 }); });
+  const result = await call('auth/login', 'POST', { email: 'quota-test@example.com', password });
+  assert.equal(result.response.status, 503); assert.equal(result.data.error, 'service/quota-exceeded');
+  assert.equal(result.response.headers.getSetCookie().length, 0); assert.equal(JSON.stringify(result.data).includes('PRIVATE-PROVIDER-DETAILS'), false);
+});
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();
   const other = await auth.createUser({ email: 'other@example.com', password });

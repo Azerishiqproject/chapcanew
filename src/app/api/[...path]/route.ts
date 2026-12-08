@@ -6,7 +6,7 @@ import { salesBuilding } from '@/lib/server/sales-catalog';
 import { NextRequest, NextResponse } from 'next/server';
 import { FieldPath, Timestamp } from 'firebase-admin/firestore';
 import { adminServices } from '@/lib/server/firebase-admin';
-import { ApiError, assertSameOrigin, digest, emailAddress, hashPassword, newSessionToken, passwordInput, readBody, text, verifyPassword } from '@/lib/server/security';
+import { ApiError, assertSameOrigin, digest, emailAddress, hashPassword, newSessionToken, passwordInput, readBody, text, verifyPassword, withLoginAvailability } from '@/lib/server/security';
 import { ADMIN_COOKIE, USER_COOKIE, clearCookies, consumeLoginAttempt, cookieOptions, createUserSession, getIdentity, isConfiguredAdmin, removeUserSession, requireAdmin, requireOwner } from '@/lib/server/session';
 import { publicUser, SESSION_COLLECTIONS, sessionFields, sessionKind, settingsFields, userFields, wire } from '@/lib/server/data';
 import { ADMIN_EMAIL, SESSION_SECONDS } from '@/lib/auth-config';
@@ -27,7 +27,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (route === 'auth/login' && method === 'POST') {
       const body = await readBody(request);
       const email = emailAddress(body.email), password = passwordInput(body.password);
-      await consumeLoginAttempt(email);
+      await withLoginAvailability(consumeLoginAttempt(email));
       if (email === ADMIN_EMAIL) throw new ApiError(401, 'auth/invalid-credential');
       const userDoc = await db.collection('users').doc(digest(email)).get();
       const user = userDoc.data();
@@ -46,7 +46,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     if (route === 'auth/admin' && method === 'POST') {
       const body = await readBody(request);
       const idToken = text(body.idToken, 10000);
-      await consumeLoginAttempt(ADMIN_EMAIL);
+      await withLoginAvailability(consumeLoginAttempt(ADMIN_EMAIL));
       let claims;
       try { claims = await auth.verifyIdToken(idToken, true); }
       catch { throw new ApiError(401, 'auth/invalid-credential'); }
@@ -208,8 +208,13 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     throw new ApiError(404, 'İşlem bulunamadı.');
   } catch (error) {
     if (error instanceof ApiError) return json({ error: error.message }, error.status);
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+    if (code === 8 || code === 'RESOURCE_EXHAUSTED') {
+      console.error('API request failed: Firestore quota exhausted');
+      return json({ error: 'service/quota-exceeded' }, 503);
+    }
     // Avoid returning credentials, account records, or Admin SDK internals.
-    console.error('API request failed:', error instanceof Error ? error.name : 'UnknownError');
+    console.error('API request failed:', error instanceof Error ? error.name : 'UnknownError', typeof code === 'number' || typeof code === 'string' ? code : '');
     return json({ error: 'Sunucu yapılandırmasını veya bağlantısını kontrol edin.' }, 500);
   }
 }

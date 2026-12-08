@@ -50,14 +50,15 @@ export class SalesRecorder {
   flush() {
     const atMs = this.outbox.finished ? this.outbox.atMs : Math.max(this.outbox.atMs, Math.min(MAX_SALES_MS, this.now() - this.outbox.start));
     this.outbox.atMs = atMs;
-    const fresh = this.outbox.pending.splice(0), lastQueued = this.outbox.queue.at(-1)?.throughMs ?? this.outbox.acknowledgedMs;
-    if (fresh.length || atMs > lastQueued) {
+    const fresh = this.outbox.pending.splice(0);
+    if (fresh.length) {
       for (let i = 0; i < Math.max(1, fresh.length); i += 50) {
         const chunk = fresh.slice(i, i + 50), last = i + 50 >= fresh.length;
         this.outbox.queue.push({ batchIndex: this.outbox.nextBatch + this.outbox.queue.length, events: chunk, throughMs: last ? atMs : chunk.at(-1)!.atMs });
       }
-      this.persist();
     }
+    // Keep idle time recoverable locally without writing an empty checkpoint.
+    this.persist();
     if (this.flight) return this.flight;
     this.flight = this.upload().finally(() => { this.flight = null; });
     return this.flight;

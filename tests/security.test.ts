@@ -1,3 +1,4 @@
+import { ApiError, withLoginAvailability } from '../src/lib/server/security';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertSameOrigin, emailAddress, hashPassword, passwordInput, readBody, verifyPassword } from '../src/lib/server/security';
@@ -41,4 +42,14 @@ test('Target addresses save canonical real catalogue units and validate even whe
   assert.equal('userId' in saved, false);
   for (const target of [{ ...targetHome, apartment: '9' }, { ...targetHome, floor: '' }, { ...targetHome, building: '22x' }, { ...targetHome, projectId: 'fake' }]) assert.throws(() => settingsFields({ ...config, targetHome: target }));
   assert.equal(settingsFields({ ...config, targetHome: null }).targetHome, null);
+});
+
+test('Unavailable login storage times out without continuing credential verification', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let release!: (value: boolean) => void, verified = false;
+  const pending = withLoginAvailability(new Promise<boolean>(resolve => { release = resolve; }), 100).then(() => { verified = true; });
+  const rejected = assert.rejects(pending, (error: unknown) => error instanceof ApiError && error.status === 503 && error.message === 'auth/service-unavailable');
+  context.mock.timers.tick(100); await rejected;
+  release(true); await Promise.resolve(); assert.equal(verified, false);
+  assert.equal(await withLoginAvailability(Promise.resolve('available')), 'available');
 });

@@ -9,23 +9,23 @@ export default function DailyDemoCounter() {
   const [error, setError] = useState(false), [reload, setReload] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    let pending = false, midnight: ReturnType<typeof setTimeout> | undefined;
+    let pending = false, lastSuccess = 0, midnight: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       if (pending || controller.signal.aborted) return;
       pending = true;
       try {
         const result = await api<DailySalesStats>('sales/daily', 'GET', undefined, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        setStats(result); setError(false);
+        setStats(result); setError(false); lastSuccess = Date.now();
         clearTimeout(midnight);
         midnight = setTimeout(() => { setStats(null); void load(); }, Math.max(1, result.resetAt - Date.now()));
       } catch {
         if (!controller.signal.aborted) { setStats(previous => previous && previous.resetAt > Date.now() ? previous : null); setError(true); }
       } finally { pending = false; }
     }
-    const refresh = () => { if (!document.hidden) void load(); };
+    const refresh = () => { if (!document.hidden && Date.now() - lastSuccess >= 60000) void load(); };
     void load();
-    const timer = setInterval(refresh, 60000);
+    const timer = setInterval(refresh, 300000);
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
     return () => { controller.abort(); clearInterval(timer); clearTimeout(midnight); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [reload]);

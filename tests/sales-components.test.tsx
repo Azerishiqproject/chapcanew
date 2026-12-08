@@ -195,3 +195,19 @@ test('An open demo page clears yesterday and reloads the new daily count at Baku
   await ui.act(async () => { context.mock.timers.tick(2000); });
   assert.equal(reads, 2); assert.equal(view.getByRole('group', { name: 'Oynanan demo sayı' }).textContent, 'Oynanan0');
 });
+
+test('Daily counter polls every five minutes and limits duplicate focus reads', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.parse('2026-12-08T08:00:00Z') });
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  context.after(() => { Reflect.deleteProperty(document, 'hidden'); });
+  let reads = 0;
+  context.mock.method(globalThis, 'fetch', async () => { reads++; const { day, end } = dailySalesWindow(); return Response.json({ day, resetAt: end, started: 1, completed: 1, aborted: 0, inProgress: 0 }); });
+  await ui.act(async () => { ui.render(<DailyDemoCounter />); });
+  assert.equal(reads, 1);
+  await ui.act(async () => { context.mock.timers.tick(60000); }); assert.equal(reads, 1);
+  await ui.act(async () => { window.dispatchEvent(new window.Event('focus')); }); assert.equal(reads, 2);
+  await ui.act(async () => { window.dispatchEvent(new window.Event('focus')); }); assert.equal(reads, 2);
+  await ui.act(async () => { context.mock.timers.tick(240000); }); assert.equal(reads, 3);
+  Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+  await ui.act(async () => { context.mock.timers.tick(300000); }); assert.equal(reads, 3);
+});

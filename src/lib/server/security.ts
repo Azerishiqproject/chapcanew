@@ -5,6 +5,15 @@ const derive = promisify(scrypt);
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
+/** Bound the initial login availability check; credentials are checked only after it succeeds. */
+export async function withLoginAvailability<T>(operation: Promise<T>, timeoutMs = 10000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([operation, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ApiError(503, 'auth/service-unavailable')), timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+}
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ApiError(400, 'Geçersiz veri.');
   return value as Record<string, unknown>;

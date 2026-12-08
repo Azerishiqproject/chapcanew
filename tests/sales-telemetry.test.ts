@@ -130,3 +130,16 @@ test('Rejected searches seal the recorder at the search time and recover without
   fail = false; await SalesRecorder.recover('owner', 'tab', storage, send);
   assert.deepEqual(batches[1], batches[0]); assert.equal(storage.length, 0);
 });
+
+test('Idle recorder checkpoints stay local, avoid empty Firestore writes and preserve recovery duration', async () => {
+  const storage = new MemoryStorage(), sent: SalesBatch[] = []; let now = 0;
+  const send = async (_path: string, batch: SalesBatch) => { sent.push(structuredClone(batch)); };
+  const recorder = new SalesRecorder('f'.repeat(64), 'owner', 'idle-tab', storage, send, () => now);
+  now = 3000; await recorder.flush(); assert.equal(sent.length, 0);
+  now = 4000; recorder.record({ type: 'focus', field: 'projectId' }); await recorder.flush(); assert.equal(sent.length, 1);
+  for (now of [7000, 10000, 13000]) await recorder.flush();
+  assert.equal(sent.length, 1); assert.equal(JSON.parse(storage.getItem(storage.key(0)!)!).atMs, 13000);
+  await SalesRecorder.recover('owner', 'idle-tab', storage, send);
+  assert.equal(sent.length, 2); assert.equal(sent[1].batchIndex, 1); assert.equal(sent[1].throughMs, 13000);
+  assert.equal(sent[1].events[0].type, 'finish'); assert.equal(storage.length, 0);
+});
