@@ -25,6 +25,7 @@ import SalesCompletion from './SalesCompletion';
 import SalesAddressFields from './SalesAddressFields';
 import { useStepCountdown } from './useStepCountdown';
 import { matchesTargetHome } from '@/lib/sales-target';
+import { resetSalesStep } from '@/lib/sales-selections';
 import SalesElimination from './SalesElimination';
 import { SalesRecorder } from '@/lib/sales-recorder';
 import type { CaptchaCondition } from '@/lib/captcha-metrics';
@@ -176,7 +177,16 @@ export default function SalesSimulator() {
     busy.current = true;
     if (!correct) {
       setIncorrect(run.sequence.incorrect); setRetrying(true);
-      feedbackTimer.current = setTimeout(() => { run.sequence.retry(); track({ type: 'captcha-retry', index: run.sequence.progress }); busy.current = false; setRetrying(false); }, 1500);
+      feedbackTimer.current = setTimeout(() => {
+        run.sequence.retry(); track({ type: 'captcha-retry', index: run.sequence.progress });
+        run.sequence.close(); track({ type: 'captcha-close', index: run.sequence.progress });
+        const reset = resetSalesStep(pendingAction.current, address, payment, method);
+        setAddress(reset.address); setPayment(reset.payment); setMethod(reset.method); setResult(null);
+        if (pendingAction.current === 'project' || pendingAction.current === 'search') {
+          catalogRequest.current++; catalogController.current?.abort(); setCatalogLoading(false); setCatalogError('');
+        }
+        setCaptchaOpen(false); setCaptchaKey(key => key + 1); busy.current = false; setRetrying(false);
+      }, 1500);
       return;
     }
     setLogs([...run.sequence.logs]); setVerified(true);

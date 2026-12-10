@@ -46,6 +46,6 @@ export async function getUserSalesSessions(email: string, pageSize = 10, lastDoc
   } catch (error) { return { sessions: [], lastDoc: null, error: errorMessage(error) }; }
 }
 
-export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string; targetHome: SalesAddress | null; stepWaitSeconds: 0 | 5 }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2 }); }
+export function startSalesRun(clientRunId: string, plan: CaptchaChallenge[]) { return api<{ id: string; targetHome: SalesAddress | null; stepWaitSeconds: 0 | 5 }>('sales/runs', 'POST', { clientRunId, plan, metricsVersion: 2, resetOnCaptchaFailure: true }); }
 export function getSalesOverview(email: string) { return api<SalesOverview>(`sales/overview?${new URLSearchParams({ email })}`); }
 export function getSalesEvents(id: string, cursor: string | null = null) { return api<{ events: RecordedSalesEvent[]; cursor: string | null; legacy: boolean }>(`sales/runs/${id}/events${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`); }

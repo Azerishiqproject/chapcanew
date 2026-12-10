@@ -30,9 +30,14 @@ export async function getIdentity(request: NextRequest): Promise<Identity> {
     try {
       const claims = await auth.verifySessionCookie(adminCookie, true);
       const account = await auth.getUser(claims.uid);
-      if (account.disabled || !isConfiguredAdmin(claims.uid, claims.email) || account.email !== ADMIN_EMAIL) throw new Error('Not admin');
+      if (account.disabled || !isConfiguredAdmin(claims.uid, claims.email) || account.email !== ADMIN_EMAIL) throw new ApiError(401, 'auth/session-expired');
       return { uid: claims.uid, email: ADMIN_EMAIL, name: account.displayName || 'Admin', status: 'admin' };
-    } catch { throw new ApiError(401, 'auth/session-expired'); }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (['auth/argument-error', 'auth/invalid-session-cookie', 'auth/session-cookie-expired', 'auth/session-cookie-revoked', 'auth/user-not-found', 'auth/user-disabled'].includes(String(code))) throw new ApiError(401, 'auth/session-expired');
+      throw error;
+    }
   }
   const token = request.cookies.get(USER_COOKIE)?.value;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) throw new ApiError(401, 'auth/session-expired');

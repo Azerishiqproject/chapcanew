@@ -3,6 +3,7 @@ import { CAPTCHA_TYPES, type CaptchaType } from './captcha-config';
 import { captchaStage, SALES_CHECKPOINTS, type CaptchaChallenge } from './sales-flow';
 import { addressOptions, changeAddress, emptyAddress, findApartment, projectFor, salesCatalog, type SalesAddress, type SalesApartment } from './sales-catalog';
 import { matchesTargetHome } from './sales-target';
+import { resetSalesStep } from './sales-selections';
 export const SALES_PHASES = SALES_CHECKPOINTS;
 export type SalesStage = typeof SALES_PHASES[number];
 export type SalesField = keyof SalesAddress | 'payment' | 'method';
@@ -19,12 +20,12 @@ export type SalesAction =
   | { type: 'visibility'; visible: boolean }
   | { type: 'finish'; reason: 'selected' | 'navigation' | 'logout' | 'recovered' };
 export type SalesEvent = SalesAction & { seq: number; atMs: number };
-export type RecordedSalesEvent = SalesEvent & { stage: SalesStage; captchaType?: CaptchaType; durationMs?: number; solveDurationMs?: number; eliminated?: boolean };
+export type RecordedSalesEvent = SalesEvent & { stage: SalesStage; captchaType?: CaptchaType; durationMs?: number; solveDurationMs?: number; eliminated?: boolean; selectionsReset?: boolean };
 export const MAX_SALES_MS = 12 * 60 * 60 * 1000;
 export interface SalesRuntime {
   atMs: number; nextSeq: number; phase: SalesStage; phaseMs: Record<SalesStage, number>;
   address: SalesAddress; payment: '' | 'own' | 'mortgage'; method: boolean; result: SalesApartment | null;
-  targetHome?: SalesAddress | null;
+  targetHome?: SalesAddress | null; resetOnCaptchaFailure?: boolean;
   searches: number; resets: number; backCount: number; selectionChanges: number; focusCount: number; catalogErrors: number;
   progress: number; captchaActive: boolean; captchaRetry: boolean; captchaMs: number; currentCaptchaMs: number; currentAttemptMs: number;
   correct: number; incorrect: number; captchaTypes: Partial<Record<CaptchaType, { correct: number; incorrect: number; solveMs: number }>>;
@@ -32,8 +33,8 @@ export interface SalesRuntime {
   ended: 'selected' | 'navigation' | 'logout' | 'recovered' | 'wrong-apartment' | null;
 }
 const fail = (message: string): never => { throw new Error(message); };
-export function initialSalesRuntime(targetHome: SalesAddress | null = null): SalesRuntime {
-  return { atMs: 0, nextSeq: 0, phase: 'project', phaseMs: { project: 0, payment: 0, method: 0, search: 0 }, address: { ...emptyAddress }, payment: '', method: false, result: null, targetHome,
+export function initialSalesRuntime(targetHome: SalesAddress | null = null, resetOnCaptchaFailure = false): SalesRuntime {
+  return { resetOnCaptchaFailure, atMs: 0, nextSeq: 0, phase: 'project', phaseMs: { project: 0, payment: 0, method: 0, search: 0 }, address: { ...emptyAddress }, payment: '', method: false, result: null, targetHome,
     searches: 0, resets: 0, backCount: 0, selectionChanges: 0, focusCount: 0, catalogErrors: 0, progress: 0, captchaActive: false, captchaRetry: false, captchaMs: 0, currentCaptchaMs: 0, currentAttemptMs: 0, correct: 0, incorrect: 0, captchaTypes: {}, metricsVersion: 2, captchaQuestions: [], captchaCondition: { variant: 'unknown' }, captchaWallMs: 0, captchaFeedback: false, visible: true, interactionMs: 0, ended: null };
 }
 export function validateSalesPlan(enabled: boolean, count: number, allowed: CaptchaType[], plan: CaptchaChallenge[]) {
@@ -128,7 +129,13 @@ export function applySalesEvents(previous: SalesRuntime, events: SalesEvent[], t
         addQuestionAttempt(state.captchaQuestions, input.index, type, state.currentAttemptMs, input.correct, state.captchaCondition ?? { variant: 'unknown' }, state.phase);
         state.captchaActive = false; state.captchaFeedback = true;
         if (input.correct) { stats.correct++; stats.solveMs += state.currentCaptchaMs; event.solveDurationMs = state.currentCaptchaMs; state.correct++; state.progress++; state.currentCaptchaMs = 0; state.currentAttemptMs = 0; }
-        else { stats.incorrect++; state.incorrect++; state.captchaRetry = true; state.captchaCondition = { variant: 'unknown' }; }
+        else {
+          stats.incorrect++; state.incorrect++; state.captchaRetry = true; state.captchaCondition = { variant: 'unknown' };
+          if (state.resetOnCaptchaFailure) {
+            Object.assign(state, resetSalesStep(state.phase, state.address, state.payment, state.method));
+            state.result = null; state.resets++; event.selectionsReset = true;
+          }
+        }
         state.captchaTypes[type] = stats; break;
       }
       case 'captcha-retry': if (!state.captchaRetry || input.index !== state.progress) fail('Geçersiz tekrar.'); state.captchaRetry = false; state.captchaFeedback = false; state.captchaActive = true; state.currentAttemptMs = 0; event.captchaType = plan[state.progress].type; break;

@@ -37,7 +37,7 @@ const captchaSlice = createSlice({
         },
     },
     extraReducers: builder => {
-        builder.addMatcher(action => ['auth/logout/fulfilled', 'auth/login/pending', 'auth/login/fulfilled', 'auth/checkSession/fulfilled', 'auth/checkSession/rejected', 'auth/clearSession'].includes(action.type), () => defaultCaptchaSettings());
+        builder.addMatcher(action => ['auth/logout/fulfilled', 'auth/login/pending', 'auth/login/fulfilled', 'auth/clearSession'].includes(action.type), () => defaultCaptchaSettings());
     },
 });
 

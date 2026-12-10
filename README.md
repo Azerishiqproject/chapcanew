@@ -6,7 +6,7 @@ Next.js 16, React 19, TypeScript, Redux ve Firebase ile CAPTCHA, hedef tıklama 
 
 - **Admin:** yalnızca Firebase Authentication hesabıdır. `admin@admin.com` adresi ve sunucudaki `FIREBASE_ADMIN_UID` birlikte doğrulanır. Admin için `users` belgesi oluşturulmaz.
 - **Normal kullanıcılar:** admin panelinden oluşturulur ve yalnızca Firestore `users` koleksiyonuna yazılır. Auth hesabı açılmaz. E-posta ve şifreyle giriş yaparlar; şifreler sunucuda salt içeren scrypt hash'i olarak tutulur ve tarayıcıya dönmez.
-- **Oturumlar:** admin için Firebase session cookie, normal kullanıcı için sunucuda doğrulanan rastgele oturum belirteci kullanılır. Cookie'ler HttpOnly ve SameSite=Strict; production ortamında Secure olur. Süre bir saattir. localStorage yetkilendirme için kullanılmaz.
+- **Oturumlar:** admin için Firebase session cookie, normal kullanıcı için sunucuda doğrulanan rastgele oturum belirteci kullanılır. Cookie'ler HttpOnly ve SameSite=Strict; production ortamında Secure olur. Yeni girişlerde süre yedi gündür. Geçici ağ/sunucu hataları mevcut oturumu kapatmaz; yalnızca doğrulanmış oturum geçersizliği çıkışa neden olur. localStorage yetkilendirme için kullanılmaz.
 - **Veri erişimi:** bütün kullanıcı, alıştırma ve ayar işlemleri `/api/*` üzerinden geçer. Sunucu Firebase Admin SDK kullanır. Normal kullanıcı yalnızca kendi geçmişine ve ayarlarına erişir; kullanıcı yönetimi yalnızca admin içindir.
 
 ## Kurulum

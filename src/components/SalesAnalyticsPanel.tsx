@@ -26,7 +26,7 @@ export function salesEventText(event: RecordedSalesEvent) {
     case 'captcha-close': return `CAPTCHA ${event.index + 1}: pəncərə bağlandı`;
     case 'captcha-retry': return `CAPTCHA ${event.index + 1}: yeni cəhd`;
     case 'captcha-condition': return `CAPTCHA ${event.index + 1}: ${event.condition.variant}${event.condition.inputLength ? ` · ${event.condition.inputLength} simvol` : ''}`;
-    case 'captcha-result': return `CAPTCHA ${event.index + 1} (${labels[event.captchaType ?? ''] ?? ''}): ${event.correct ? 'doğru' : 'yanlış'} · cəhd ${seconds(event.durationMs)}${event.solveDurationMs != null ? ` · ümumi həll ${seconds(event.solveDurationMs)}` : ''}`;
+    case 'captcha-result': return `${event.selectionsReset ? 'Bu mərhələnin seçimləri sıfırlandı · ' : ''}CAPTCHA ${event.index + 1} (${labels[event.captchaType ?? ''] ?? ''}): ${event.correct ? 'doğru' : 'yanlış'} · cəhd ${seconds(event.durationMs)}${event.solveDurationMs != null ? ` · ümumi həll ${seconds(event.solveDurationMs)}` : ''}`;
     case 'visibility': return event.visible ? 'Səhifə ön plana gəldi' : 'Səhifə arxa plana keçdi';
     case 'finish': return labels[event.reason];
   }

@@ -4,7 +4,7 @@ import { Provider } from 'react-redux';
 import { store } from './store';
 import { useEffect } from 'react';
 import { useAppDispatch } from './hooks';
-import { checkSession, clearSession } from './slices/authSlice';
+import { checkSession } from './slices/authSlice';
 
 function SessionManager() {
   const dispatch = useAppDispatch();
@@ -22,7 +22,7 @@ function SessionManager() {
     const interval = setInterval(refresh, 300000);
     window.addEventListener('focus', refresh); document.addEventListener('visibilitychange', refresh);
 
-    const expire = () => dispatch(clearSession());
+    const expire = () => { void check(true); };
     window.addEventListener('chapca-session-expired', expire);
     return () => {
       clearInterval(interval);

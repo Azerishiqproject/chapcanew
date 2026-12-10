@@ -1,6 +1,9 @@
 import { Timestamp } from 'firebase/firestore';
 
 export type PageCursor = string;
+export class ApiRequestError extends Error {
+  constructor(public readonly status: number, message: string) { super(message); }
+}
 export function errorMessage(error: unknown) { return error instanceof Error ? error.message : 'İşlem başarısız.'; }
 function encode(value: unknown): unknown {
   if (value instanceof Timestamp) return { $timestamp: value.toMillis() };
@@ -26,7 +29,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, optio
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith('auth/')) window.dispatchEvent(new Event('chapca-session-expired'));
-    throw new Error(data.error || 'İşlem başarısız.');
+    throw new ApiRequestError(response.status, data.error || 'İşlem başarısız.');
   }
   return decode(data) as T;
 }

@@ -143,3 +143,26 @@ test('Idle recorder checkpoints stay local, avoid empty Firestore writes and pre
   assert.equal(sent.length, 2); assert.equal(sent[1].batchIndex, 1); assert.equal(sent[1].throughMs, 13000);
   assert.equal(sent[1].events[0].type, 'finish'); assert.equal(storage.length, 0);
 });
+
+test('Wrong CAPTCHA resets only its screen on new runs, prevents advancing and permits refilling without losing progress', () => {
+  const fullAddress = { projectId: '300016', building: '2', entrance: '307', floor: '5', apartment: '3' };
+  for (const phase of SALES_CHECKPOINTS) {
+    const plan: CaptchaChallenge[] = [{ type: 'number', step: phase === 'search' ? 2 : 1, stage: phase }];
+    const before = { ...initialSalesRuntime(null, true), phase, address: { ...fullAddress }, payment: 'mortgage' as const, method: true };
+    const failed = applySalesEvents(before, numbered([[1000, { type: 'captcha-open', index: 0 }], [2000, { type: 'captcha-result', index: 0, correct: false }], [3500, { type: 'captcha-retry', index: 0 }], [3500, { type: 'captcha-close', index: 0 }]]), 3500, plan);
+    assert.equal(failed.events[1].selectionsReset, true); assert.equal(failed.state.progress, 0); assert.equal(failed.state.incorrect, 1); assert.equal(failed.state.resets, 1);
+    const expectedAddress = phase === 'project' ? { projectId: '', building: '', entrance: '', floor: '', apartment: '' } : phase === 'search' ? { ...fullAddress, building: '', entrance: '', floor: '', apartment: '' } : fullAddress;
+    assert.deepEqual(failed.state.address, expectedAddress);
+    assert.equal(failed.state.payment, phase === 'payment' ? '' : 'mortgage'); assert.equal(failed.state.method, phase !== 'method');
+    const pending: SalesAction = phase === 'search' ? { type: 'search', found: true } : { type: 'phase', phase: SALES_CHECKPOINTS[SALES_CHECKPOINTS.indexOf(phase) + 1] };
+    assert.throws(() => applySalesEvents(failed.state, numbered([[4000, pending]], 4), 4000, plan));
+    const selections: SalesAction[] = phase === 'project' ? [{ type: 'select', field: 'projectId', value: fullAddress.projectId }] : phase === 'payment' ? [{ type: 'select', field: 'payment', value: 'own' }] : phase === 'method' ? [{ type: 'select', field: 'method', value: 'address' }] : (['building', 'entrance', 'floor', 'apartment'] as const).map(field => ({ type: 'select', field, value: fullAddress[field] }));
+    const retryActions: [number, SalesAction][] = [...selections, { type: 'captcha-open', index: 0 } as SalesAction, { type: 'captcha-result', index: 0, correct: true } as SalesAction, pending].map((action, index) => [4000 + index * 1000, action]);
+    const final = applySalesEvents(failed.state, numbered(retryActions, 4), retryActions.at(-1)![0], plan);
+    assert.equal(final.state.progress, 1); assert.equal(final.state.correct, 1); assert.equal(final.state.incorrect, 1);
+    assert.equal(final.state.captchaQuestions?.[0].attempts, 2);
+    if (phase === 'search') assert.ok(final.state.result);
+    const legacy = applySalesEvents({ ...before, resetOnCaptchaFailure: undefined }, numbered([[1000, { type: 'captcha-open', index: 0 }], [2000, { type: 'captcha-result', index: 0, correct: false }]]), 2000, plan);
+    assert.deepEqual(legacy.state.address, fullAddress); assert.equal(legacy.state.payment, 'mortgage'); assert.equal(legacy.state.method, true);
+  }
+});

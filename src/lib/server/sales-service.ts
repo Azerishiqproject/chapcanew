@@ -47,7 +47,7 @@ export async function startSalesRun(identity: Identity, input: Record<string, un
   const frozen = await db.runTransaction(async transaction => {
     const existing = await transaction.get(ref);
     if (existing.exists) return { targetHome: existing.data()!.targetHome ?? null, stepWaitSeconds: existing.data()!.captchaConfig?.stepWaitSeconds ?? 5 };
-    const now = Timestamp.now(), state = initialSalesRuntime(settings.targetHome ?? null);
+    const now = Timestamp.now(), state = initialSalesRuntime(settings.targetHome ?? null, input.resetOnCaptchaFailure === true);
     if (input.metricsVersion !== 2) state.metricsVersion = 1;
     transaction.create(ref, { schemaVersion: 2, userId: identity.uid, email: identity.email, clientRunId: clientId,
       createdAt: now, startTime: now, updatedAt: now, endTime: null, ...salesSummary(state), runtimeState: state, nextBatchIndex: 0,

@@ -1,5 +1,5 @@
 import { inMemoryPersistence, setPersistence, signInWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
-import { api } from './api-client';
+import { api, ApiRequestError } from './api-client';
 import { ADMIN_EMAIL } from './auth-config';
 import { getFirebaseAuth } from './firebase';
 
@@ -20,6 +20,7 @@ export async function signIn(email: string, password: string): Promise<SessionUs
   }
 }
 export async function getSession() {
-  return (await api<{ user: SessionUser }>('auth/session')).user;
+  try { return (await api<{ user: SessionUser }>('auth/session')).user; }
+  catch (error) { if (error instanceof ApiRequestError && error.status === 401) return null; throw error; }
 }
 export async function signOut() { await api('auth/logout', 'POST', {}); }

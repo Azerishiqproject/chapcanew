@@ -49,7 +49,7 @@ test('No saved settings means fresh defaults, independent of previous users and 
   assert.equal(second.enabled, true); assert.equal(second.dateConfig.todayDate, '26/11/2026'); assert.equal(second.allowedTypes.includes('fin'), false);
   const state = captchaReducer(undefined, replaceCaptchaSettings(first));
   assert.equal(captchaReducer(state, { type: 'auth/logout/fulfilled' }).enabled, true);
-  assert.equal(captchaReducer(state, { type: 'auth/checkSession/fulfilled' }).enabled, true);
+  assert.equal(captchaReducer(state, { type: 'auth/checkSession/fulfilled' }).enabled, false);
   const unknown = resolveCaptchaSettings({ ...second, secret: 'not-allowed' } as typeof second);
   assert.equal('secret' in unknown, false);
   assert.deepEqual(normalizeCaptchaSettings(second), second);

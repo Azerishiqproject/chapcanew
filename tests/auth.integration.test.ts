@@ -618,6 +618,38 @@ test('Only admins can delete individual games, including nested events, historie
   assert.ok(analytics.data.runs.every((run: { id: string }) => run.id === 'keep-other'));
   assert.equal((await call('sessions/users/keep-other', 'DELETE', undefined, adminCookie)).response.status, 404);
 });
+test('Transient admin session verification failures are not reported as expired credentials', async context => {
+  const { auth } = adminServices();
+  const unavailable = context.mock.method(auth, 'verifySessionCookie', async () => { throw Object.assign(new Error('Provider unavailable'), { code: 'auth/internal-error' }); });
+  const temporary = await call('auth/session', 'GET', undefined, adminCookie);
+  assert.equal(temporary.response.status, 500); assert.equal(temporary.response.headers.getSetCookie().length, 0);
+  unavailable.mock.restore();
+  const expired = context.mock.method(auth, 'verifySessionCookie', async () => { throw Object.assign(new Error('Expired'), { code: 'auth/session-cookie-expired' }); });
+  assert.equal((await call('auth/session', 'GET', undefined, adminCookie)).response.status, 401);
+  expired.mock.restore();
+});
+test('New user sessions last seven days and failed sales CAPTCHAs reset their screen in server telemetry', async () => {
+  const email = 'session-reset@example.com';
+  const created = await call('users', 'POST', { email, name: 'Reset', password }, adminCookie), uid = created.data.user.id;
+  const login = await call('auth/login', 'POST', { email, password }); const cookie = cookieFrom(login.response, USER_COOKIE);
+  assert.match(login.response.headers.getSetCookie().find(value => value.startsWith(USER_COOKIE + '='))!, /Max-Age=604800/i);
+  const { db } = adminServices();
+  const stored = (await db.collection('serverSessions').doc(digest(cookie.split('=')[1])).get()).data()!;
+  assert.ok(stored.expiresAt.toMillis() - stored.createdAt.toMillis() >= 604799000);
+  await call(`captcha-settings/${uid}`, 'PUT', { allowedTypes: ['number'], requiredCount: 1, enabled: true, stepWaitSeconds: 0, dateConfig: { todayDate: '', birthDate: '' }, personalConfig: { fin: '', religion: '', favoriteCar: '' } }, cookie);
+  const plan = [{ type: 'number', step: 1, stage: 'payment' }];
+  const start = await call('sales/runs', 'POST', { clientRunId: 'reset-on-failure-001', plan, metricsVersion: 2, resetOnCaptchaFailure: true }, cookie);
+  assert.equal(start.response.status, 201); const id = start.data.id;
+  await db.collection('salesSessions').doc(id).update({ startTime: Timestamp.fromMillis(Date.now() - 10000) });
+  const initial = numbered([[1000, { type: 'select', field: 'projectId', value: '300016' }], [2000, { type: 'phase', phase: 'payment' }], [3000, { type: 'select', field: 'payment', value: 'mortgage' }], [4000, { type: 'captcha-open', index: 0 }], [5000, { type: 'captcha-result', index: 0, correct: false }], [6500, { type: 'captcha-retry', index: 0 }], [6500, { type: 'captcha-close', index: 0 }]]);
+  assert.equal((await call(`sales/runs/${id}/events`, 'POST', { batchIndex: 0, events: initial, throughMs: 6500 }, cookie)).response.status, 200);
+  const state = (await db.collection('salesSessions').doc(id).get()).data()!.runtimeState;
+  assert.equal(state.payment, ''); assert.equal(state.address.projectId, '300016'); assert.equal(state.incorrect, 1);
+  const blocked = numbered([[7000, { type: 'captcha-open', index: 0 }], [8000, { type: 'captcha-result', index: 0, correct: true }], [9000, { type: 'phase', phase: 'method' }]], initial.length);
+  assert.equal((await call(`sales/runs/${id}/events`, 'POST', { batchIndex: 1, events: blocked, throughMs: 9000 }, cookie)).response.status, 400);
+  const retry = numbered([[7000, { type: 'select', field: 'payment', value: 'own' }], [8000, { type: 'captcha-open', index: 0 }], [9000, { type: 'captcha-result', index: 0, correct: true }], [10000, { type: 'phase', phase: 'method' }]], initial.length);
+  assert.equal((await call(`sales/runs/${id}/events`, 'POST', { batchIndex: 1, events: retry, throughMs: 10000 }, cookie)).response.status, 200);
+});
 test('pinned admin UID rejects other Auth accounts and server limits repeated login attempts', async () => {
   const { auth } = adminServices();
   const other = await auth.createUser({ email: 'other@example.com', password });
